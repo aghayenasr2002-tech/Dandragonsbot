@@ -4,6 +4,7 @@ import { roll } from './dice.js';
 import { equippedWeapon } from './shop.js';
 import { monsterVariant } from './random.js';
 import { hpBar } from './format.js';
+import { isNamedBoss, personalName } from './flavor.js';
 
 // Conditions: { poisoned: roundsLeft, stunned: roundsLeft, prone: roundsLeft }
 export const CONDITION_FA = { poisoned: 'مسموم 🤢', stunned: 'گیج 💫', prone: 'افتاده ⬇️' };
@@ -40,12 +41,13 @@ export function startCombat(characters, monsterKeys, rng = Math.random, { varian
     const m = MONSTERS[key];
     if (!m) throw new Error(`هیولای نامعتبر: ${key}`);
     const init = roll('1d20', { rng }).total + abilityMod(m.dex);
-    const sameCount = monsterKeys.filter((k) => k === key).length;
-    const nth = monsterKeys.slice(0, i + 1).filter((k) => k === key).length;
     const variant = variants ? monsterVariant(key, rng) : null;
     combatants.push({
       kind: 'monster', key, id: `${key}-${i + 1}`,
-      name: variant ? variant.name : (sameCount > 1 ? `${m.fa} ${nth}` : m.fa),
+      // Display name assigned below, after initiative/variant rolls, so
+      // naming never perturbs the dice sequence. No numbering, ever:
+      // every enemy is somebody — فرقه‌گرا «کریمِ خنجر».
+      name: m.fa, variantEpithet: variant?.epithet || null,
       initiative: init,
       hp: variant ? variant.hp : m.hp, maxHp: variant ? variant.hp : m.hp,
       ac: variant ? variant.ac : m.ac,
@@ -55,6 +57,18 @@ export function startCombat(characters, monsterKeys, rng = Math.random, { varian
       conditions: {}, saveBonus: m.saveBonus ?? 0, boss: Boolean(m.boss), phase2: false,
     });
   });
+  // Personal names, unique within this combat. Bosses / named bosses keep
+  // their proper name (variant stats still apply, only the name is kept).
+  const usedNames = new Set();
+  for (const c of combatants) {
+    if (c.kind !== 'monster') continue;
+    const m = MONSTERS[c.key];
+    if (isNamedBoss(c.key, m)) { c.name = m.fa; continue; }
+    c.personalName = personalName(c.key, rng, usedNames);
+    c.name = c.variantEpithet
+      ? `${m.fa} ${c.variantEpithet} «${c.personalName}»`
+      : `${m.fa} «${c.personalName}»`;
+  }
   combatants.sort((a, b) => b.initiative - a.initiative);
   return { combatants, turnIndex: 0, round: 1, log: [] };
 }

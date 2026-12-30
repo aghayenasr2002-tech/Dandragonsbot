@@ -81,8 +81,8 @@ export function refillFlasks(c) {
 // Drink one charge: heal 2d4 + level. Returns { ok, healed, left, reason? }.
 export function useFlask(c, rng = Math.random) {
   ensureFlask(c);
-  if (c.flasks <= 0) return { ok: false, healed: 0, left: 0, reason: 'فلاسکت خالیه! باید به آتش مقدس برگردی 🔥' };
-  if (c.hp >= c.maxHp) return { ok: false, healed: 0, left: c.flasks, reason: 'HP‌ات پره؛ فلاسک رو هدر نده.' };
+  if (c.flasks <= 0) return { ok: false, healed: 0, left: 0, reason: 'فلاسکت خالیه و فقط صدای خشکی می‌ده! باید به آتش مقدس برگردی 🔥' };
+  if (c.hp >= c.maxHp) return { ok: false, healed: 0, left: c.flasks, reason: 'HP‌ات پره؛ فلاسک رو برای وقتی نگه دار که خونت روی خاکه.' };
   c.flasks -= 1;
   const rolled = roll('2d4', { rng }).total + Math.max(1, c.level || 1);
   const before = c.hp;

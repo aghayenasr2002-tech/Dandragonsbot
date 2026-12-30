@@ -27,17 +27,20 @@ export const divider = '─ ─ ─ ─ ─ ─ ─ ─';
 // Souls-like boss introduction / phase banner with a wide health bar.
 export function bossBanner(name, hp, maxHp, phase = 1) {
   const title = phase > 1 ? `🔥 **${esc(name)} — فاز ${phase}** 🔥` : `👑 **${esc(name)}**`;
-  return `${divider}\n${title}\n${hpBar(hp, maxHp, 16)} ${Math.max(0, hp)}/${maxHp}\n${divider}`;
+  const subtitle = phase > 1
+    ? '_خشمش شعله می‌کشد؛ این تازه اولش است…_'
+    : '_مه کنار می‌رود و هوا سنگین می‌شود؛ نبرد آغاز می‌شود._';
+  return `${divider}\n${title}\n${subtitle}\n${hpBar(hp, maxHp, 16)} ${Math.max(0, hp)}/${maxHp}\n${divider}`;
 }
 
 export function youDiedText(deaths = 1) {
-  return `${divider}\n💀 **تو مُردی**\n*YOU DIED*${deaths > 1 ? `  (مرگ شماره‌ی ${deaths})` : ''}\n${divider}`;
+  return `${divider}\n💀 **تو مُردی**\n*YOU DIED*${deaths > 1 ? `  (مرگ شماره‌ی ${deaths})` : ''}\n_روح‌هایت جایی در تاریکی افتاده‌اند…_\n${divider}`;
 }
 
 export function fogGateText() {
-  return '🌫 **دروازه‌ی مه**\nپشت این مه، چیزی منتظر است. برگشتی نیست…';
+  return '🌫 **دروازه‌ی مه**\nمه غلیظ است و از آن‌سو صدای نفس چیزی می‌آید. قدم که بگذاری، برگشتی نیست…';
 }
 
 export function bonfireText(name = 'آتش مقدس') {
-  return `🔥 **${esc(name)} روشن شد**\nHP و فلاسک‌ها پر شدند. دشمن‌های معمولی برگشتند…`;
+  return `🔥 **${esc(name)} روشن شد**\nشعله‌ها بالا می‌روند؛ زخم‌ها بسته و فلاسک‌ها پر می‌شوند. ولی در تاریکی، دشمن‌ها دوباره بیدار شده‌اند…`;
 }

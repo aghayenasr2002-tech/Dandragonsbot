@@ -26,6 +26,10 @@ import {
   retrieveBloodstain, bloodstainOf, ensureFlask, useFlask, restAtBonfire, checkBossPhase,
 } from './souls.js';
 import { renameCharacter, changeRace, changeClass, rerollAbilities, resetCharacter } from './edit.js';
+import {
+  checkFlavor, critVerb, defeatLine, downLine, entranceLine, fumbleLine,
+  dominantFaction, hitVerb, killLine, lootFlavor, missLine, trapFlavor, victoryLine,
+} from './flavor.js';
 
 const TURN_TIMEOUT_MS = 120_000;
 // Party votes in groups use a native Telegram poll; if not everyone has
@@ -748,7 +752,7 @@ export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_T
         }
         if (result.total >= event.dc) {
           await bot.telegram.sendMessage(chatId,
-            `✅ ${esc(best.name)} تله را دید و پارتی سالم رد شد! ${formatRoll(result)} (DC ${event.dc})`,
+            `✅ **${esc(best.name)}** ${trapFlavor(true)} ${formatRoll(result)} (DC ${event.dc})`,
             { parse_mode: 'Markdown' });
         } else {
           const damage = roll(event.damage, { rng }).total;
@@ -756,7 +760,7 @@ export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_T
           if (event.condition) { best.conditions = { ...(best.conditions || {}), [event.condition]: 2 }; }
           if (!best.isCompanion) store.setCharacter(best);
           await bot.telegram.sendMessage(chatId,
-            `❌ ${esc(best.name)} توی تله افتاد: ${damage} دمیج! ${formatRoll(result)} (DC ${event.dc}) ❤️ ${best.hp}/${best.maxHp}`,
+            `❌ **${esc(best.name)}** — ${trapFlavor(false)} **-${damage}** ${hpBar(best.hp, best.maxHp)} ${best.hp}/${best.maxHp} ${formatRoll(result)} (DC ${event.dc})`,
             { parse_mode: 'Markdown' });
         }
       }
@@ -1044,7 +1048,7 @@ export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_T
       store.setGame(game);
     }
     await bot.telegram.sendMessage(chatId,
-      `${success ? '✅' : '❌'} چک ${skill.fa} (DC ${dc}) — ${esc(best.name)} ${formatRoll(result)}`,
+      `${success ? '✅' : '❌'} چک ${skill.fa} (DC ${dc}) — **${esc(best.name)}** ${formatRoll(result)}\n_${checkFlavor(success)}_`,
       { parse_mode: 'Markdown' });
     await showScene(chatId, game, success ? choice.success : choice.fail, { transition: true });
   }
@@ -1061,7 +1065,8 @@ export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_T
       c.gold += each;
       store.setCharacter(c);
     }
-    await bot.telegram.sendMessage(chatId, `🎁 **${esc(item.fa)}** · هر نفر +${each} 🪙`, { parse_mode: 'Markdown' });
+    await bot.telegram.sendMessage(chatId,
+      `🎁 ${lootFlavor()}\n**${esc(item.fa)}** · هر نفر +${each} 🪙`, { parse_mode: 'Markdown' });
   }
 
   // ---------- combat ----------
@@ -1079,7 +1084,16 @@ export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_T
     // First turn may not be combatants[0] if they somehow can't act; advance handles it.
     store.setGame(game);
     const boss = game.combat.combatants.find((c) => c.kind === 'monster' && c.boss);
-    if (boss) await bot.telegram.sendMessage(chatId, bossBanner(boss.name, boss.hp, boss.maxHp), { parse_mode: 'Markdown' });
+    if (boss) {
+      // The banner is the boss's entrance; no extra intro line.
+      await bot.telegram.sendMessage(chatId, bossBanner(boss.name, boss.hp, boss.maxHp), { parse_mode: 'Markdown' });
+    } else if (!context.randomEvent) {
+      // Storytelling entrance naming every enemy (random-event combats
+      // already got their intro line from the event text).
+      const monsters = game.combat.combatants.filter((c) => c.kind === 'monster');
+      const intro = entranceLine(monsters.map((m) => esc(m.name)), dominantFaction(monsters.map((m) => m.key)));
+      if (intro) await bot.telegram.sendMessage(chatId, intro, { parse_mode: 'Markdown' });
+    }
     await bot.telegram.sendMessage(chatId, combatStatus(game.combat), { parse_mode: 'Markdown' });
     await advanceCombat(chatId, game, { first: true });
   }
@@ -1104,7 +1118,7 @@ export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_T
     for (const c of game.combat?.combatants || []) {
       if (checkBossPhase(c)) {
         await bot.telegram.sendMessage(chatId,
-          bossBanner(c.name, c.hp, c.maxHp, 2) + '\nخشمگین‌تر و خطرناک‌تر شد! ⚠️',
+          bossBanner(c.name, c.hp, c.maxHp, 2) + '\n⚠️ زخم‌هایش باز می‌شوند و حمله‌هایش سنگین‌تر شده‌اند!',
           { parse_mode: 'Markdown' });
       }
     }
@@ -1159,7 +1173,7 @@ export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_T
         const healed = healCombatant(target, action.amount);
         if (isCompetitive(game)) scoreHealing(game, turn.userId, turn.name, { healed, self: target.userId === turn.userId });
         await bot.telegram.sendMessage(chatId,
-          `💚 **${esc(turn.name)}** (همراه) ${esc(target.name)} را درمان کرد: +${healed} HP (❤️ ${target.hp}/${target.maxHp})`,
+          `💚 **${esc(turn.name)}** دستش را روی زخم **${esc(target.name)}** می‌گذارد: **+${healed}** ${hpBar(target.hp, target.maxHp)} ${target.hp}/${target.maxHp}`,
           { parse_mode: 'Markdown' });
       } else if (action.action === 'attack' && comp) {
         const target = game.combat.combatants.find((c) => c.id === action.targetId && c.hp > 0);
@@ -1170,7 +1184,7 @@ export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_T
           await bot.telegram.sendMessage(chatId, attackText(turn.name, target.name, res, target), { parse_mode: 'Markdown' });
         }
       } else {
-        await bot.telegram.sendMessage(chatId, `🤖 ${esc(turn.name)} کاری نکرد.`);
+        await bot.telegram.sendMessage(chatId, `🤖 **${esc(turn.name)}** مکث می‌کند و میدان را می‌پاید.`, { parse_mode: 'Markdown' });
       }
       return endTurn(chatId, game);
     }
@@ -1206,11 +1220,19 @@ export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_T
     }, TURN_TIMEOUT_MS));
   }
 
+  // One compact storytelling line per attack, whoever swings: player,
+  // companion or monster. Flavor rotates; numbers stay front and center.
   function attackText(attackerName, targetName, res, target = null) {
-    if (!res.hit) return `💨 **${esc(attackerName)}** خطا زد. (تاس ${res.natural})`;
+    if (!res.hit) {
+      if (res.fumble) return `🌀 **${esc(attackerName)}** ${fumbleLine()} (تاس ${res.natural})`;
+      return `💨 **${esc(attackerName)}** ← ${esc(targetName)}: ${missLine()}. (تاس ${res.natural})`;
+    }
     const bar = target ? ` ${hpBar(target.hp, target.maxHp)} ${target.hp}/${target.maxHp}` : ` ❤️ ${res.targetHp}`;
-    const down = res.killed ? ' 🆘 افتاد!' : '';
-    return `${res.crit ? '💥 کریتیکال! ' : '⚔️ '}**${esc(attackerName)}** ← ${esc(targetName)}: **-${res.damage}**${bar}${down}`;
+    const fell = res.killed
+      ? ` ${target?.kind === 'player' ? downLine() : killLine()}`
+      : '';
+    const verb = res.crit ? critVerb() : hitVerb();
+    return `${res.crit ? '💥 کریتیکال! ' : '⚔️ '}**${esc(attackerName)}** ${verb} ← ${esc(targetName)}: **-${res.damage}**${bar}${fell}`;
   }
   function deathSaveText(turn, res) {
     const map = {
@@ -1399,7 +1421,8 @@ export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_T
         store.setCharacter(c);
         lines.push(`🧙 **${esc(c.name)}** +${xpEach} XP${soulsMode ? ` · +${soulsEach} 👻 (مجموع ${soulsBalance(game, id)})` : ''}${up.leveledUp ? ` 🎉 سطح ${up.newLevel}!` : ''}`);
       }
-      await bot.telegram.sendMessage(chatId, `🏆 **پیروزی!**\n${lines.join('\n')}`, { parse_mode: 'Markdown' });
+      await bot.telegram.sendMessage(chatId,
+        `🏆 **پیروزی!** _${victoryLine()}_\n${lines.join('\n')}`, { parse_mode: 'Markdown' });
     } else if (soulsMode) {
       // Souls death: YOU DIED, souls drop at a bloodstain where you fell,
       // party wakes at the last bonfire (enemies respawn).
@@ -1418,7 +1441,7 @@ export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_T
       for (const comp of game.companions || []) { comp.hp = comp.maxHp; comp.conditions = {}; }
       await bot.telegram.sendMessage(chatId, youDiedText(sState.deaths), { parse_mode: 'Markdown' });
       await bot.telegram.sendMessage(chatId,
-        `${lines.join('\n')}\n\n🔥 کنار آخرین آتش مقدس بیدار می‌شید. دشمن‌ها برگشتن؛ برگردید و لکه‌ی خون رو بردارید!`,
+        `${lines.join('\n')}\n\n🔥 خاکستر از روی صورتتان کنار می‌رود؛ کنار آخرین آتش مقدس بیدار می‌شید. دشمن‌ها برگشتن — برگردید و لکه‌ی خون رو بردارید!`,
         { parse_mode: 'Markdown' });
       game.combat = null; game.combatContext = null; game.phase = 'playing';
       store.setGame(game); store.save();
@@ -1430,7 +1453,9 @@ export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_T
         const c = store.getCharacter(id);
         if (c) { if (c.hp <= 0) c.hp = 1; c.conditions = {}; store.setCharacter(c); }
       }
-      await bot.telegram.sendMessage(chatId, '💀 پارتی شکست خورد… ولی با ۱ HP به هوش میان.');
+      await bot.telegram.sendMessage(chatId,
+        `💀 **پارتی شکست خورد…** _${defeatLine()}_\nولی قصه تموم نشده؛ با ۱ HP به هوش میان.`,
+        { parse_mode: 'Markdown' });
     }
     for (const comp of game.companions || []) {
       if (comp.hp <= 0) comp.hp = 1;
@@ -1504,7 +1529,7 @@ export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_T
     store.setGame(game);
     await ctx.answerCbQuery(success ? 'موفق! ✅' : 'ناموفق ❌');
     await bot.telegram.sendMessage(ctx.chat.id,
-      `${success ? '✅' : '❌'} ${esc(c.name)} — چک ${skill.fa}: ${formatRoll(result)} (DC ${game.pendingCheck.dc})`,
+      `${success ? '✅' : '❌'} **${esc(c.name)}** — چک ${skill.fa}: ${formatRoll(result)} (DC ${game.pendingCheck.dc})\n_${checkFlavor(success)}_`,
       { parse_mode: 'Markdown' });
   });
 

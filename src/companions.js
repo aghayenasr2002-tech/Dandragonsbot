@@ -6,14 +6,14 @@ import { abilityMod } from './character.js';
 import { pick, shuffle } from './random.js';
 
 export const COMPANION_POOL = [
-  { name: 'گروک تبرزن', race: 'half_orc', cls: 'barbarian', abilities: { str: 16, dex: 12, con: 15, int: 8, wis: 11, cha: 10 }, healer: false, quip: 'گروک می‌زند. گروک توضیح نمی‌دهد.' },
-  { name: 'سارا کماندار', race: 'elf', cls: 'ranger', abilities: { str: 11, dex: 16, con: 12, int: 12, wis: 14, cha: 10 }, healer: false, quip: 'یه تیر، یه هدف. معمولاً.' },
-  { name: 'برادر توماس', race: 'human', cls: 'cleric', abilities: { str: 12, dex: 10, con: 13, int: 11, wis: 16, cha: 13 }, healer: true, quip: 'نور راهتان را روشن کند، فرزندانم.' },
-  { name: 'نینای خنجرپوش', race: 'halfling', cls: 'rogue', abilities: { str: 9, dex: 17, con: 12, int: 13, wis: 12, cha: 14 }, healer: false, quip: 'من نبودم. هیچ‌وقت نبودم. 😏' },
-  { name: 'پروفسور پاپیون', race: 'gnome', cls: 'wizard', abilities: { str: 8, dex: 13, con: 12, int: 17, wis: 12, cha: 11 }, healer: false, quip: 'طبق محاسباتم، احتمال انفجار فقط ۱۲٪ است!' },
-  { name: 'زَک آوازخوان', race: 'human', cls: 'bard', abilities: { str: 10, dex: 14, con: 12, int: 12, wis: 11, cha: 16 }, healer: true, quip: 'یه آهنگ برای هر زخم، یه زخم برای هر آهنگ 🎶' },
-  { name: 'دیمیتری سایه', race: 'tiefling', cls: 'warlock', abilities: { str: 10, dex: 13, con: 13, int: 12, wis: 11, cha: 16 }, healer: false, quip: 'پیمانم با تاریکی است، ولی قهوه‌ام را روشن می‌خورم.' },
-  { name: 'خاله مریم', race: 'human', cls: 'druid', abilities: { str: 11, dex: 12, con: 14, int: 12, wis: 16, cha: 12 }, healer: true, quip: 'طبیعت صبر دارد؛ من کمتر.' },
+  { name: 'گروک تبرزن', race: 'half_orc', cls: 'barbarian', abilities: { str: 16, dex: 12, con: 15, int: 8, wis: 11, cha: 10 }, healer: false, quip: 'گروک می‌زند. گروک توضیح نمی‌دهد.', quips: ['گروک گرسنه است. دشمن خوشمزه نیست، ولی می‌زند.', 'تبر حرف می‌زند. گروک گوش می‌دهد.'] },
+  { name: 'سارا کماندار', race: 'elf', cls: 'ranger', abilities: { str: 11, dex: 16, con: 12, int: 12, wis: 14, cha: 10 }, healer: false, quip: 'یه تیر، یه هدف. معمولاً.', quips: ['باد را حس می‌کنم؛ تیر خودش راه را پیدا می‌کند.', 'از دور می‌زنم، از نزدیک هم بلدم.'] },
+  { name: 'برادر توماس', race: 'human', cls: 'cleric', abilities: { str: 12, dex: 10, con: 13, int: 11, wis: 16, cha: 13 }, healer: true, quip: 'نور راهتان را روشن کند، فرزندانم.', quips: ['زخم‌ها بسته می‌شوند، اگر دل‌ها باز باشند.', 'دعا می‌کنم؛ شما شمشیر بزنید.'] },
+  { name: 'نینای خنجرپوش', race: 'halfling', cls: 'rogue', abilities: { str: 9, dex: 17, con: 12, int: 13, wis: 12, cha: 14 }, healer: false, quip: 'من نبودم. هیچ‌وقت نبودم. 😏', quips: ['کیسه‌ی طلایت سنگین بود، سبکش کردم. خواهش می‌کنم.', 'سایه‌ها بهترین دوستان من‌اند.'] },
+  { name: 'پروفسور پاپیون', race: 'gnome', cls: 'wizard', abilities: { str: 8, dex: 13, con: 12, int: 17, wis: 12, cha: 11 }, healer: false, quip: 'طبق محاسباتم، احتمال انفجار فقط ۱۲٪ است!', quips: ['یادداشت کردم: دشمن‌ها به انفجار حساس‌اند!', 'علم می‌گوید جلو برویم. علم گاهی اشتباه می‌کند.'] },
+  { name: 'زَک آوازخوان', race: 'human', cls: 'bard', abilities: { str: 10, dex: 14, con: 12, int: 12, wis: 11, cha: 16 }, healer: true, quip: 'یه آهنگ برای هر زخم، یه زخم برای هر آهنگ 🎶', quips: ['این نبرد یک ترجیع‌بند کم دارد… پیداش می‌کنم.', 'اگر مُردیم، حداقل آهنگ خوبی بود.'] },
+  { name: 'دیمیتری سایه', race: 'tiefling', cls: 'warlock', abilities: { str: 10, dex: 13, con: 13, int: 12, wis: 11, cha: 16 }, healer: false, quip: 'پیمانم با تاریکی است، ولی قهوه‌ام را روشن می‌خورم.', quips: ['تاریکی قرض می‌دهد، ولی بهره‌اش سنگین است.', 'من از سایه‌ها نمی‌ترسم؛ آن‌ها از من می‌ترسند.'] },
+  { name: 'خاله مریم', race: 'human', cls: 'druid', abilities: { str: 11, dex: 12, con: 14, int: 12, wis: 16, cha: 12 }, healer: true, quip: 'طبیعت صبر دارد؛ من کمتر.', quips: ['بخور این گیاه را؛ سؤال نپرس.', 'جنگل همه‌چیز را می‌بیند، عزیزم.'] },
 ];
 
 // Build `count` companions scaled to the player's level. Deterministic given rng.
@@ -28,7 +28,7 @@ export function makeCompanions(count, playerLevel = 1, rng = Math.random) {
       userId: -(i + 1), // never a real Telegram user
       isCompanion: true,
       healer: base.healer,
-      quip: base.quip,
+      quip: pick([base.quip, ...(base.quips || [])], rng),
       name: base.name, race: base.race, cls: base.cls,
       level, xp: 0,
       abilities: { ...base.abilities },

@@ -9,6 +9,7 @@
 import { CLASSES } from './data.js';
 import { abilityMod } from './character.js';
 import { roll } from './dice.js';
+import { spellMissLine } from './flavor.js';
 
 // Who can cast, and with which ability. Wizard/Cleric are full casters,
 // Ranger is a half caster (slots from level 2). Everyone else: no spells.
@@ -428,8 +429,8 @@ export function castSpell(c, key, { target = null, rng = Math.random } = {}) {
       return {
         ok: true, spell: spellOut, hit, crit, damage, condition,
         text: hit || damage > 0
-          ? `🔮 ${casterName} «${spell.fa}» زد (${detail})${crit ? ' — کریتیکال!' : ''} ${targetName} ${damage} آسیب خورد${condText}. (HP: ${target.hp}/${target.maxHp ?? '?'})`
-          : `🔮 ${casterName} «${spell.fa}» زد (${detail}) ولی به ${targetName} نخورد.`,
+          ? `🔮 ${casterName} «${spell.fa}» را رها می‌کند (${detail})${crit ? ' — 💥 کریتیکال!' : ''} ${targetName} **-${damage}** آسیب می‌خورد${condText}. (HP: ${target.hp}/${target.maxHp ?? '?'})`
+          : `🔮 ${casterName} «${spell.fa}» را رها می‌کند (${detail}) ولی جادو ${spellMissLine()}؛ به ${targetName} نمی‌خورد.`,
       };
     }
 
@@ -453,8 +454,8 @@ export function castSpell(c, key, { target = null, rng = Math.random } = {}) {
       return {
         ok: true, spell: spellOut, hit: !saved, condition,
         text: saved
-          ? `🔮 ${casterName} «${spell.fa}» زد ولی ${targetName} با سیو ${saveRoll} (DC ${dc}) مقاومت کرد.`
-          : `🔮 ${casterName} «${spell.fa}» زد؛ ${targetName} در سیو شکست خورد (${saveRoll} در برابر DC ${dc}) و ${CONDITION_FA[condition] || condition} شد.`,
+          ? `🔮 ${casterName} «${spell.fa}» را رها می‌کند ولی ${targetName} مقاومت می‌کند (سیو ${saveRoll}، DC ${dc})؛ جادو ${spellMissLine()}.`
+          : `🔮 ${casterName} «${spell.fa}» را رها می‌کند؛ ${targetName} در سیو شکست می‌خورد (${saveRoll} در برابر DC ${dc}) و ${CONDITION_FA[condition] || condition} می‌شود.`,
       };
     }
     return { ok: true, spell: spellOut, text: `🔮 ${casterName} «${spell.fa}» زد. ${spell.desc}` };
