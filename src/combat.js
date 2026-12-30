@@ -1,0 +1,174 @@
+import { CLASSES, MONSTERS } from './data.js';
+import { abilityMod, attackBonus } from './character.js';
+import { roll } from './dice.js';
+import { equippedWeapon } from './shop.js';
+
+// Conditions: { poisoned: roundsLeft, stunned: roundsLeft, prone: roundsLeft }
+export const CONDITION_FA = { poisoned: 'مسموم 🤢', stunned: 'گیج 💫', prone: 'افتاده ⬇️' };
+
+export function applyCondition(combatant, condition, rounds = 2) {
+  if (!combatant.conditions) combatant.conditions = {};
+  combatant.conditions[condition] = Math.max(combatant.conditions[condition] || 0, rounds);
+}
+export function tickConditions(combatant) {
+  if (!combatant.conditions) return [];
+  const expired = [];
+  for (const [k, v] of Object.entries(combatant.conditions)) {
+    if (v <= 1) { delete combatant.conditions[k]; expired.push(k); }
+    else combatant.conditions[k] = v - 1;
+  }
+  return expired;
+}
+export const hasCondition = (c, k) => Boolean(c.conditions?.[k]);
+
+// Build combatants from party characters + monster keys.
+export function startCombat(characters, monsterKeys, rng = Math.random) {
+  const combatants = [];
+  for (const c of characters) {
+    const init = roll('1d20', { rng }).total + abilityMod(c.abilities.dex);
+    combatants.push({
+      kind: 'player', userId: c.userId, characterId: c.id, name: c.name,
+      initiative: init, hp: c.hp, maxHp: c.maxHp, ac: c.ac + (c.tempAc || 0),
+      conditions: { ...(c.conditions || {}) },
+      deathSaves: { success: 0, fail: 0 }, stable: false, dead: false,
+    });
+  }
+  monsterKeys.forEach((key, i) => {
+    const m = MONSTERS[key];
+    if (!m) throw new Error(`هیولای نامعتبر: ${key}`);
+    const init = roll('1d20', { rng }).total + abilityMod(m.dex);
+    const sameCount = monsterKeys.filter((k) => k === key).length;
+    const nth = monsterKeys.slice(0, i + 1).filter((k) => k === key).length;
+    combatants.push({
+      kind: 'monster', key, id: `${key}-${i + 1}`,
+      name: sameCount > 1 ? `${m.fa} ${nth}` : m.fa,
+      initiative: init, hp: m.hp, maxHp: m.hp, ac: m.ac,
+      conditions: {}, saveBonus: m.saveBonus ?? 0,
+    });
+  });
+  combatants.sort((a, b) => b.initiative - a.initiative);
+  return { combatants, turnIndex: 0, round: 1, log: [] };
+}
+
+export const alive = (c) => c.hp > 0 && !c.dead;
+export const isDown = (c) => c.kind === 'player' && c.hp <= 0 && !c.dead && !c.stable;
+export const current = (combat) => combat.combatants[combat.turnIndex];
+
+export function combatStatus(combat) {
+  if (!combat) return 'کامبتی در جریان نیست.';
+  const lines = combat.combatants.map((c, i) => {
+    const marker = i === combat.turnIndex ? '👉 ' : '   ';
+    let hp;
+    if (c.dead) hp = '💀 مرده';
+    else if (c.kind === 'player' && c.hp <= 0) hp = c.stable ? '😴 بیهوش ولی پایدار' : `🆘 افتاده (نجات مرگ: ✅${c.deathSaves.success}/❌${c.deathSaves.fail})`;
+    else if (c.hp <= 0) hp = '💀 مرده';
+    else hp = `HP ${c.hp}/${c.maxHp}`;
+    const conds = Object.keys(c.conditions || {}).map((k) => CONDITION_FA[k] || k).join(' ');
+    return `${marker}${c.kind === 'monster' ? '👹' : '🧙'} ${c.name} — ${hp} (Initiative ${c.initiative})${conds ? ' ' + conds : ''}`;
+  });
+  return `⚔️ راند ${combat.round}\n${lines.join('\n')}`;
+}
+
+// One attack. attacker: {name, bonus, damageExpr, conditions?}; target: combatant.
+export function resolveAttack(attacker, target, rng = Math.random, opts = {}) {
+  let advantage = Boolean(opts.advantage);
+  let disadvantage = Boolean(opts.disadvantage);
+  if (hasCondition(attacker, 'poisoned')) disadvantage = true;
+  if (hasCondition(target, 'prone') || hasCondition(target, 'stunned')) advantage = true;
+  if (advantage && disadvantage) { advantage = false; disadvantage = false; }
+  const atk = roll('1d20', { rng, advantage, disadvantage });
+  const natural = atk.kept[0];
+  const crit = natural === 20;
+  const fumble = natural === 1;
+  const total = atk.total + attacker.bonus;
+  const hit = crit || (!fumble && total >= target.ac);
+  let damage = 0;
+  if (hit) {
+    damage = roll(attacker.damageExpr, { rng }).total;
+    if (crit) damage += roll(attacker.damageExpr, { rng }).kept.reduce((a, b) => a + b, 0);
+    damage = Math.max(0, damage);
+    const wasDown = target.kind === 'player' && target.hp <= 0;
+    target.hp = Math.max(0, target.hp - damage);
+    if (wasDown && damage > 0) target.deathSaves.fail = Math.min(3, target.deathSaves.fail + (crit ? 2 : 1));
+    if (target.hp === 0 && target.kind === 'player' && damage >= target.maxHp) target.dead = true; // massive damage
+  }
+  return { hit, crit, fumble, natural, attackTotal: total, damage, targetHp: target.hp, killed: hit && target.hp === 0, advantage, disadvantage };
+}
+
+// Death saving throw for a downed player. Returns outcome text data.
+export function deathSave(combatant, rng = Math.random) {
+  const r = roll('1d20', { rng });
+  const natural = r.rolls[0];
+  let outcome;
+  if (natural === 20) {
+    combatant.hp = 1; combatant.deathSaves = { success: 0, fail: 0 }; outcome = 'revived';
+  } else if (natural === 1) {
+    combatant.deathSaves.fail = Math.min(3, combatant.deathSaves.fail + 2); outcome = 'fail2';
+  } else if (natural >= 10) {
+    combatant.deathSaves.success += 1; outcome = 'success';
+  } else {
+    combatant.deathSaves.fail += 1; outcome = 'fail';
+  }
+  if (combatant.deathSaves.success >= 3) { combatant.stable = true; outcome = 'stable'; }
+  if (combatant.deathSaves.fail >= 3) { combatant.dead = true; outcome = 'dead'; }
+  return { natural, outcome, success: combatant.deathSaves.success, fail: combatant.deathSaves.fail };
+}
+
+export function healCombatant(combatant, amount) {
+  const before = combatant.hp;
+  combatant.hp = Math.min(combatant.maxHp, combatant.hp + Math.max(0, amount));
+  if (combatant.hp > 0) {
+    combatant.deathSaves = { success: 0, fail: 0 };
+    combatant.stable = false;
+  }
+  return combatant.hp - before;
+}
+
+export function playerAttacker(character) {
+  const cls = CLASSES[character.cls];
+  const weapon = equippedWeapon(character) || cls.weapon;
+  const primaryMod = abilityMod(character.abilities[cls.primary]);
+  const dmg = weapon.damage + (primaryMod >= 0 ? `+${primaryMod}` : `${primaryMod}`);
+  return { name: character.name, bonus: attackBonus(character), damageExpr: dmg, conditions: character.conditions || {} };
+}
+
+export function monsterAttacker(combatant) {
+  const m = MONSTERS[combatant.key];
+  return { name: combatant.name, bonus: m.attackBonus, damageExpr: m.damage, conditions: combatant.conditions || {} };
+}
+
+function takesTurn(c) {
+  if (c.kind === 'monster') return c.hp > 0;
+  return !c.dead && !c.stable; // downed players roll death saves
+}
+
+// Advance to next combatant who takes a turn; null if combat over.
+export function nextTurn(combat) {
+  if (combatOver(combat)) return null;
+  for (let steps = 0; steps < combat.combatants.length; steps++) {
+    combat.turnIndex += 1;
+    if (combat.turnIndex >= combat.combatants.length) { combat.turnIndex = 0; combat.round += 1; }
+    if (takesTurn(current(combat))) return current(combat);
+  }
+  return null;
+}
+
+export function combatOver(combat) {
+  const playersStanding = combat.combatants.some((c) => c.kind === 'player' && alive(c));
+  const monstersAlive = combat.combatants.some((c) => c.kind === 'monster' && c.hp > 0);
+  return !playersStanding || !monstersAlive;
+}
+
+export function combatResult(combat) {
+  const playersStanding = combat.combatants.some((c) => c.kind === 'player' && alive(c));
+  const monstersAlive = combat.combatants.some((c) => c.kind === 'monster' && c.hp > 0);
+  if (!monstersAlive && playersStanding) return 'victory';
+  if (!playersStanding && monstersAlive) return 'defeat';
+  if (!monstersAlive && !playersStanding) return 'defeat';
+  return null;
+}
+
+export function totalMonsterXp(combat) {
+  return combat.combatants.filter((c) => c.kind === 'monster')
+    .reduce((sum, c) => sum + MONSTERS[c.key].xp, 0);
+}
