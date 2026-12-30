@@ -93,8 +93,7 @@ test('all skills are used somewhere across campaigns', async () => {
       }
     }
   }
-  // animal_handling is available for human-DM checks; rest must appear.
-  const expected = Object.keys(SKILLS).filter((k) => k !== 'animal_handling');
+  const expected = Object.keys(SKILLS);
   assert.deepEqual([...used].sort(), expected.sort());
 });
 

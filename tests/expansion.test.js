@@ -23,12 +23,29 @@ function targetsOf(scene) {
   return t;
 }
 
-test('three campaigns registered, cheeky one marked adult', () => {
+test('seven campaigns registered, adult comedies marked 18+', () => {
   const list = campaignList();
-  assert.equal(list.length, 3);
+  assert.equal(list.length, 7);
   const cheeky = getCampaign('cheeky_tavern');
   assert.equal(cheeky.adult, true);
   assert.match(cheeky.desc, /🔞/);
+  const brothel = getCampaign('brothel_quarter');
+  assert.equal(brothel.adult, true);
+  assert.match(brothel.desc, /🔞/);
+  assert.ok(brothel.scenes.length >= 10 && brothel.scenes.length <= 14);
+  for (const id of ['wedding_crash', 'pub_crawl']) {
+    const c = getCampaign(id);
+    assert.equal(c.adult, true, id);
+    assert.equal(c.competitive, true, id);
+    assert.match(c.desc, /🔞/);
+    assert.ok(c.scenes.length >= 8 && c.scenes.length <= 12, id);
+  }
+  const guild = getCampaign('guild_tournament');
+  assert.equal(guild.competitive, true);
+  assert.ok(!guild.adult, 'guild tournament is not adult-marked');
+  assert.ok(guild.scenes.length >= 8 && guild.scenes.length <= 12);
+  assert.equal(getCampaign('brothel_quarter').competitive, true);
+  assert.ok(!getCampaign('moon_temple').competitive);
   assert.ok(getCampaign('dragon_hoard').scenes.length >= 10);
   assert.ok(cheeky.scenes.length >= 8 && cheeky.scenes.length <= 14);
   assert.equal(getCampaign('nope').id, 'moon_temple');

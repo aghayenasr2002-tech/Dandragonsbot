@@ -10,19 +10,31 @@ import {
   healCombatant, isDown, monsterAttacker, nextTurn, playerAttacker,
   resolveAttack, startCombat, tickConditions, totalMonsterXp,
 } from './combat.js';
-import { canStart, castVote, createGame, joinGame, kickPlayer, leaveGame, startVote } from './game.js';
+import {
+  allVoted, applyPollAnswer, canStart, castVote, createGame, joinGame,
+  kickPlayer, leaveGame, resolveVote, startVote, votedCount,
+} from './game.js';
 import { SPELLS, castSpell, ensureSpellState, knownSpells, longRest, shortRest, spellSlotsFor } from './spells.js';
 import { SHOP_ITEMS, buyItem, ensureInventory, equipItem, formatShop, sellItem, useItem } from './shop.js';
+import {
+  CONSOLATIONS, determineWinner, formatLeaderboard, registerScorer,
+  scoreDamage, scoreHealing, scoreSkillCheck, addScore, SCORE_POINTS,
+} from './scoring.js';
 
 const TURN_TIMEOUT_MS = 120_000;
+// Party votes in groups use a native Telegram poll; if not everyone has
+// voted within this window the poll is stopped and the majority so far wins.
+export const VOTE_TIMEOUT_MS = 90_000;
 const MAX_CHARACTERS = 5;
 const esc = (s) => String(s ?? '').replace(/[*_`[\]]/g, '');
 const sceneById = (game, id) => campaignScene(game?.campaignId, id);
 
-export function createBot({ token, ownerId, store, agent }) {
+export function createBot({ token, ownerId, store, agent, voteTimeoutMs = VOTE_TIMEOUT_MS }) {
   const bot = new Telegraf(token, agent ? { telegram: { agent } } : {});
   const sessions = new Map();
   const turnTimers = new Map();
+  const voteTimers = new Map();
+  const resolvingVotes = new Set();
 
   const isGroup = (ctx) => ['group', 'supergroup'].includes(ctx.chat?.type);
   const nameOf = (ctx) => esc(ctx.from?.first_name || 'بازیکن');
@@ -108,7 +120,8 @@ export function createBot({ token, ownerId, store, agent }) {
     '/narrate متن — روایت به گروه',
     `/combat goblin,goblin — کامبت (${Object.keys(MONSTERS).join('/')})`,
     '/check stealth 12 — چک مهارت',
-    '/vote سؤال | گزینه۱ | گزینه۲ — رأی‌گیری',
+    '/vote سؤال | گزینه۱ | گزینه۲ — رأی‌گیری با نظرسنجی تلگرام (Poll)', '',
+    '🗳 رأی‌گیری پارتی توی گروه با نظرسنجی خودِ تلگرامه؛ فقط رأی بازیکن‌های پارتی حساب می‌شه و بعد از ۹۰ ثانیه نتیجه اعلام می‌شه. توی حالت تک‌نفره انتخاب‌ها دکمه‌ای‌ان.',
     '/xp 100 — XP به پارتی',
     '/loot [اسم آیتم] — لوت',
   ].join('\n'), { parse_mode: 'Markdown' }));
@@ -521,7 +534,9 @@ export function createBot({ token, ownerId, store, agent }) {
     for (const c of game.companions || []) {
       lines.push(`🤖 ${esc(c.name)} — ${RACES[c.race].fa} ${CLASSES[c.cls].fa} سطح ${c.level} | ❤️ ${c.hp}/${c.maxHp} | 🛡 ${c.ac} (همراه)`);
     }
-    return ctx.reply(`👥 **پارتی** (${game.dmMode === 'bot' ? 'DM: ربات' : 'DM: انسان'}${game.solo ? '، تک‌نفره' : ''})\n${lines.join('\n') || 'خالی'}`, { parse_mode: 'Markdown' });
+    let text = `👥 **پارتی** (${game.dmMode === 'bot' ? 'DM: ربات' : 'DM: انسان'}${game.solo ? '، تک‌نفره' : ''})\n${lines.join('\n') || 'خالی'}`;
+    if (isCompetitive(game)) { registerPartyScorers(game); text += `\n\n${formatLeaderboard(game, esc)}`; }
+    return ctx.reply(text, { parse_mode: 'Markdown' });
   });
 
   bot.command('resume', async (ctx) => {
@@ -548,6 +563,8 @@ export function createBot({ token, ownerId, store, agent }) {
     if (!res.ok) return ctx.reply(res.reason);
     store.setGame(game);
     await ctx.reply('🚪 بازیکن از بازی اخراج شد.');
+    // If everyone left has already voted, don't wait for the timer.
+    if (game.vote && allVoted(game)) await finalizeVote(ctx.chat.id, game, 'complete');
   });
 
   bot.command('endgame', async (ctx) => {
@@ -555,6 +572,7 @@ export function createBot({ token, ownerId, store, agent }) {
     if (!game) return ctx.reply('بازی‌ای نیست.');
     if (!(await isAdmin(ctx, game))) return ctx.reply('فقط میزبان، DM یا ادمین گروه می‌تونه بازی رو تموم کنه.');
     clearTurnTimer(ctx.chat.id);
+    if (game.vote) await discardVote(ctx.chat.id, game);
     store.deleteGame(ctx.chat.id);
     await ctx.reply('🏁 بازی تموم شد. کاراکترها، XP و پیشرفت کمپین ذخیره موندن؛ با /newgame ادامه می‌دیم!');
   });
@@ -591,6 +609,10 @@ export function createBot({ token, ownerId, store, agent }) {
       if (best) {
         const mod = abilityMod(best.abilities[skillAbility]);
         const result = roll(`1d20${mod >= 0 ? '+' : ''}${mod}`, { rng });
+        if (isCompetitive(game)) {
+          scoreSkillCheck(game, best.userId, best.name, { skill: null, dc: event.dc, success: result.total >= event.dc });
+          store.setGame(game);
+        }
         if (result.total >= event.dc) {
           await bot.telegram.sendMessage(chatId,
             `✅ ${esc(best.name)} تله را دید و پارتی سالم رد شد! ${formatRoll(result)} (DC ${event.dc})`,
@@ -631,17 +653,51 @@ export function createBot({ token, ownerId, store, agent }) {
     return [...chars, ...(game.companions || [])];
   }
 
+  // Competitive campaigns (campaign.competitive): effort scoring, one winner.
+  const isCompetitive = (game) => Boolean(getCampaign(game.campaignId).competitive);
+  function registerPartyScorers(game) {
+    if (!isCompetitive(game)) return;
+    for (const c of partyCharacters(game)) registerScorer(game, c.userId, c.name);
+  }
+  async function sendLeaderboard(chatId, game) {
+    if (!isCompetitive(game)) return;
+    registerPartyScorers(game);
+    await bot.telegram.sendMessage(chatId, formatLeaderboard(game, esc), { parse_mode: 'Markdown' });
+  }
+  async function announceCompetitiveWinner(chatId, game) {
+    registerPartyScorers(game);
+    const participants = partyCharacters(game).map((c) => ({
+      userId: c.userId, name: c.name, chaMod: abilityMod(c.abilities.cha),
+    }));
+    const result = determineWinner(game, participants, runRng(game));
+    if (!result) return;
+    let text = formatLeaderboard(game, esc) + '\n\n';
+    if (result.rolloff.length) {
+      text += '🎭 **مرگ ناگهانی!** امتیازها مساوی شد؛ مسابقه‌ی اجرا و دلربایی:\n'
+        + result.rolloff.map((r) => `• ${esc(r.name)}: تاس ${r.natural}، مجموع ${r.total}`).join('\n') + '\n\n';
+    }
+    text += `🏆 **برنده‌ی نهایی: ${esc(result.winner.name)}** با ${result.winner.total} امتیاز! ${getCampaign(game.campaignId).winnerText || 'افسانه‌ی امشب شد! 🏆'}`;
+    const others = result.leaderboard.filter((r) => r.userId !== result.winner.userId);
+    if (others.length) {
+      text += '\n\n🎁 **جایزه‌ی تسلی بقیه:**\n'
+        + others.map((r, i) => `• ${esc(r.name)} (${r.total} امتیاز): ${CONSOLATIONS[i % CONSOLATIONS.length]}`).join('\n');
+    }
+    await bot.telegram.sendMessage(chatId, text, { parse_mode: 'Markdown' });
+  }
+
   async function showScene(chatId, game, sceneId, { transition = false } = {}) {
     if (transition && await maybeRandomEvent(chatId, game, sceneId)) return;
     const scene = sceneById(game, sceneId);
     if (!scene) return;
     game.sceneId = sceneId;
     game.phase = 'playing';
-    game.vote = null;
+    if (game.vote) await discardVote(chatId, game); // close any open poll
     store.setGame(game);
     store.setCampaignProgress(chatId, scene.end ? null
       : { campaignId: game.campaignId, sceneId, seed: game.seed, solo: Boolean(game.solo), savedAt: Date.now() });
+    registerPartyScorers(game);
     await bot.telegram.sendMessage(chatId, scene.text, { parse_mode: 'Markdown' });
+    if (transition && !scene.end) await sendLeaderboard(chatId, game);
     if (scene.rest) {
       const lines = [];
       for (const c of partyCharacters(game)) {
@@ -658,6 +714,7 @@ export function createBot({ token, ownerId, store, agent }) {
     if (scene.loot) await giveLoot(chatId, game);
     if (scene.combat) return beginCombat(chatId, game, scene.combat, { after: scene.next });
     if (scene.end) {
+      if (isCompetitive(game)) await announceCompetitiveWinner(chatId, game);
       store.deleteGame(chatId);
       store.setCampaignProgress(chatId, null);
       return bot.telegram.sendMessage(chatId, '🏆 کمپین تموم شد! با /newgame یه ماجرای تازه شروع کنید.');
@@ -665,7 +722,8 @@ export function createBot({ token, ownerId, store, agent }) {
     if (scene.choices?.length) {
       const ordered = shuffle(scene.choices, runRng(game));
       startVote(game, game.solo ? 'چی کار می‌کنی؟' : 'پارتی چی کار کنه؟',
-        ordered.map((c) => ({ id: c.id, fa: c.fa })), { type: 'scene', sceneId });
+        ordered.map((c) => ({ id: c.id, fa: c.fa })), { type: 'scene', sceneId },
+        { timeoutMs: game.solo ? null : voteTimeoutMs });
       store.setGame(game);
       await sendVoteMessage(chatId, game);
     } else if (scene.next) {
@@ -673,17 +731,135 @@ export function createBot({ token, ownerId, store, agent }) {
     }
   }
 
-  async function sendVoteMessage(chatId, game) {
-    const buttons = game.vote.options.map((o) => [Markup.button.callback(o.fa, `vote:${o.id}`)]);
-    await bot.telegram.sendMessage(chatId,
-      `🗳 **${esc(game.vote.question)}**\nهمه‌ی بازیکن‌ها رأی بدن (۰/${game.players.length})`,
-      { parse_mode: 'Markdown', ...Markup.inlineKeyboard(buttons) });
+  // ---------- party voting: native Telegram poll in groups ----------
+  // Solo (private chat) keeps inline buttons; group votes are a real
+  // Telegram Poll (non-anonymous so only party members' votes count).
+  // If the poll can't be created, fall back to buttons so the game
+  // never stalls. A timer resolves the vote if not everyone votes.
+  function clearVoteTimer(chatId) {
+    if (voteTimers.has(chatId)) { clearTimeout(voteTimers.get(chatId)); voteTimers.delete(chatId); }
   }
 
+  function scheduleVoteTimer(chatId, game) {
+    clearVoteTimer(chatId);
+    if (game.solo || !game.vote) return;
+    if (!game.vote.deadline) game.vote.deadline = Date.now() + voteTimeoutMs;
+    const startedAt = game.vote.startedAt;
+    const delay = Math.max(0, game.vote.deadline - Date.now());
+    const timer = setTimeout(() => {
+      voteTimers.delete(chatId);
+      const fresh = store.getGame(chatId);
+      if (fresh?.vote && fresh.vote.startedAt === startedAt) {
+        finalizeVote(chatId, fresh, 'timeout').catch((err) => console.error('vote timeout error:', err?.message || err));
+      }
+    }, delay);
+    timer.unref?.();
+    voteTimers.set(chatId, timer);
+  }
+
+  async function discardVote(chatId, game) {
+    clearVoteTimer(chatId);
+    if (game.vote?.pollMessageId) {
+      await bot.telegram.stopPoll(chatId, game.vote.pollMessageId).catch(() => {});
+    }
+    game.vote = null;
+  }
+
+  async function sendVoteButtons(chatId, game) {
+    game.vote.mode = 'buttons';
+    store.setGame(game);
+    const buttons = game.vote.options.map((o) => [Markup.button.callback(o.fa, `vote:${o.id}`)]);
+    await bot.telegram.sendMessage(chatId,
+      `🗳 **${esc(game.vote.question)}**\nهمه‌ی بازیکن‌ها رأی بدن (${votedCount(game)}/${game.players.length})`,
+      { parse_mode: 'Markdown', ...Markup.inlineKeyboard(buttons) });
+    scheduleVoteTimer(chatId, game);
+  }
+
+  async function sendVoteMessage(chatId, game) {
+    if (!game.vote) return;
+    // A poll is already open (e.g. /resume or after a restart): point
+    // players at it instead of opening a second one, and make sure the
+    // resolution timer is armed from the persisted deadline.
+    if (game.vote.pollId) {
+      scheduleVoteTimer(chatId, game);
+      store.setGame(game);
+      if (Date.now() >= (game.vote.deadline || 0)) return; // timer fires now
+      await bot.telegram.sendMessage(chatId,
+        `🗳 رأی‌گیری در جریانه — روی نظرسنجی بالا رأی بدید (${votedCount(game)}/${game.players.length}). فقط رأی بازیکن‌های پارتی حساب می‌شه.`);
+      return;
+    }
+    if (game.solo) return sendVoteButtons(chatId, game);
+    const options = game.vote.options.map((o) => String(o.fa).slice(0, 100));
+    if (options.length < 2 || options.length > 10) return sendVoteButtons(chatId, game);
+    try {
+      const seconds = Math.round(voteTimeoutMs / 1000);
+      const question = `🗳 ${game.vote.question} (فقط رأی پارتی حسابه؛ ${seconds} ثانیه)`.slice(0, 300);
+      const msg = await bot.telegram.sendPoll(chatId, question, options, {
+        is_anonymous: false,
+        allows_multiple_answers: false,
+      });
+      game.vote.mode = 'poll';
+      game.vote.pollId = msg.poll.id;
+      game.vote.pollMessageId = msg.message_id;
+      if (!game.vote.deadline) game.vote.deadline = Date.now() + voteTimeoutMs;
+      store.setGame(game);
+      scheduleVoteTimer(chatId, game);
+    } catch (err) {
+      console.error('sendPoll failed, falling back to buttons:', err?.message || err);
+      game.vote.pollId = null;
+      game.vote.pollMessageId = null;
+      await sendVoteButtons(chatId, game);
+    }
+  }
+
+  async function finalizeVote(chatId, game, reason = 'complete') {
+    if (!game.vote || resolvingVotes.has(chatId)) return;
+    resolvingVotes.add(chatId);
+    try {
+      clearVoteTimer(chatId);
+      const vote = game.vote;
+      const result = resolveVote(game, runRng(game));
+      const winner = vote.options.find((o) => o.id === result.winner);
+      if (vote.pollMessageId) {
+        await bot.telegram.stopPoll(chatId, vote.pollMessageId).catch(() => {});
+      }
+      game.vote = null;
+      game.phase = 'playing';
+      store.setGame(game);
+      const tallyLines = vote.options
+        .map((o) => `${o.id === result.winner ? '🏆' : '•'} ${esc(o.fa)}: ${result.tally[o.id] || 0}`)
+        .join('\n');
+      let note = '';
+      if (reason === 'timeout') note = '\n⏰ وقت رأی‌گیری تموم شد؛ با رأی‌های ثبت‌شده جلو می‌ریم.';
+      if (result.voted === 0) note += '\n🎲 کسی رأی نداد، پس تاس سرنوشت انتخاب کرد!';
+      else if (result.tieBroken) note += '\n🎲 رأی‌ها مساوی شد، پس تاس سرنوشت بین گزینه‌های مساوی انتخاب کرد!';
+      await bot.telegram.sendMessage(chatId,
+        `🗳 نتیجه‌ی رأی‌گیری: **${esc(winner.fa)}** (${result.voted}/${result.total} رأی)\n${tallyLines}${note}`,
+        { parse_mode: 'Markdown' });
+      if (vote.context?.type === 'scene') {
+        await resolveSceneChoice(chatId, game, vote.context.sceneId, result.winner);
+      }
+    } finally {
+      resolvingVotes.delete(chatId);
+    }
+  }
+
+  bot.on('poll_answer', async (ctx) => {
+    const answer = ctx.pollAnswer || ctx.update.poll_answer;
+    const game = Object.values(store.data.games)
+      .find((g) => g.vote?.pollId && g.vote.pollId === answer?.poll_id);
+    if (!game) return;
+    const res = applyPollAnswer(game, answer, runRng(game));
+    if (!res.ok) return; // non-party voter or stale poll: silently ignore
+    store.setGame(game);
+    if (res.complete) await finalizeVote(game.chatId, game, 'complete');
+  });
+
+  // Inline-button voting: solo mode and poll-creation fallback.
   bot.action(/^vote:(.+)$/, async (ctx) => {
     const game = store.getGame(ctx.chat.id);
     if (!game?.vote) return ctx.answerCbQuery('رأی‌گیری فعالی نیست.');
-    const res = castVote(game, ctx.from.id, ctx.match[1]);
+    const res = castVote(game, ctx.from.id, ctx.match[1], runRng(game));
     if (!res.ok) return ctx.answerCbQuery(res.reason, { show_alert: true });
     store.setGame(game);
     await ctx.answerCbQuery(`رأیت ثبت شد (${res.voted}/${res.total})`);
@@ -692,11 +868,8 @@ export function createBot({ token, ownerId, store, agent }) {
         { parse_mode: 'Markdown', ...Markup.inlineKeyboard(game.vote.options.map((o) => [Markup.button.callback(o.fa, `vote:${o.id}`)])) }).catch(() => {});
       return;
     }
-    const winner = game.vote.options.find((o) => o.id === res.winner);
-    const context = game.vote.context;
-    game.vote = null; game.phase = 'playing'; store.setGame(game);
-    await ctx.editMessageText(`🗳 نتیجه‌ی رأی‌گیری: **${esc(winner.fa)}**`, { parse_mode: 'Markdown' }).catch(() => {});
-    if (context.type === 'scene') await resolveSceneChoice(ctx.chat.id, game, context.sceneId, res.winner);
+    await ctx.editMessageText('🗳 رأی‌گیری تموم شد…', { parse_mode: 'Markdown' }).catch(() => {});
+    await finalizeVote(ctx.chat.id, game, 'complete');
   });
 
   async function resolveSceneChoice(chatId, game, sceneId, choiceId) {
@@ -714,6 +887,10 @@ export function createBot({ token, ownerId, store, agent }) {
     const mod = abilityMod(best.abilities[skill.ability]);
     const result = roll(`1d20${mod >= 0 ? '+' : ''}${mod}`);
     const success = result.total >= dc;
+    if (isCompetitive(game)) {
+      scoreSkillCheck(game, best.userId, best.name, { skill: choice.skill, dc, success });
+      store.setGame(game);
+    }
     await bot.telegram.sendMessage(chatId,
       `${success ? '✅' : '❌'} چک ${skill.fa} (DC ${dc}) — ${esc(best.name)} ${formatRoll(result)}`,
       { parse_mode: 'Markdown' });
@@ -819,13 +996,16 @@ export function createBot({ token, ownerId, store, agent }) {
       if (action.action === 'heal') {
         const target = game.combat.combatants.find((c) => c.kind === 'player' && c.userId === action.targetId);
         const healed = healCombatant(target, action.amount);
+        if (isCompetitive(game)) scoreHealing(game, turn.userId, turn.name, { healed, self: target.userId === turn.userId });
         await bot.telegram.sendMessage(chatId,
           `💚 **${esc(turn.name)}** (همراه) ${esc(target.name)} را درمان کرد: +${healed} HP (❤️ ${target.hp}/${target.maxHp})`,
           { parse_mode: 'Markdown' });
       } else if (action.action === 'attack' && comp) {
         const target = game.combat.combatants.find((c) => c.id === action.targetId && c.hp > 0);
         if (target) {
+          const hpBefore = target.hp;
           const res = resolveAttack(playerAttacker(comp), target, runRng(game));
+          if (isCompetitive(game)) scoreDamage(game, turn.userId, turn.name, { damage: Math.min(res.damage, hpBefore), killed: res.killed, crit: res.crit });
           await bot.telegram.sendMessage(chatId, attackText(turn.name, target.name, res), { parse_mode: 'Markdown' });
         }
       } else {
@@ -900,7 +1080,12 @@ export function createBot({ token, ownerId, store, agent }) {
     if (!target) return ctx.answerCbQuery('این هدف دیگه نیست.');
     clearTurnTimer(ctx.chat.id);
     const character = store.getCharacter(ctx.from.id);
+    const hpBefore = target.hp;
     const res = resolveAttack(playerAttacker(character), target);
+    if (isCompetitive(game)) {
+      scoreDamage(game, ctx.from.id, turn.name, { damage: Math.min(res.damage, hpBefore), killed: res.killed, crit: res.crit });
+      store.setGame(game);
+    }
     await ctx.answerCbQuery(res.hit ? `${res.damage} دمیج!` : 'خطا رفت!');
     await ctx.editMessageText(attackText(turn.name, target.name, res), { parse_mode: 'Markdown' }).catch(() => {});
     await endTurn(ctx.chat.id, game);
@@ -912,6 +1097,10 @@ export function createBot({ token, ownerId, store, agent }) {
     if (!isDown(turn)) return ctx.answerCbQuery('نیازی به نجات مرگ نیست.');
     clearTurnTimer(ctx.chat.id);
     const res = deathSave(turn);
+    if (isCompetitive(game) && ['success', 'stable', 'revived'].includes(res.outcome)) {
+      addScore(game, ctx.from.id, turn.name, 'bravery', SCORE_POINTS.deathSave);
+      store.setGame(game);
+    }
     await ctx.answerCbQuery(`🎲 ${res.natural}`);
     await ctx.editMessageText(deathSaveText(turn, res), { parse_mode: 'Markdown' }).catch(() => {});
     await endTurn(ctx.chat.id, game);
@@ -996,6 +1185,12 @@ export function createBot({ token, ownerId, store, agent }) {
     const res = castSpell(character, key, { target: targetCombatant });
     if (!res.ok) return ctx.answerCbQuery(res.reason || 'نشد.', { show_alert: true });
     clearTurnTimer(ctx.chat.id);
+    if (isCompetitive(game)) {
+      const turn = current(game.combat);
+      if (res.damage) scoreDamage(game, ctx.from.id, character.name, { damage: res.damage, killed: targetCombatant?.hp === 0, crit: res.crit });
+      if (res.healing) scoreHealing(game, ctx.from.id, character.name, { healed: res.healing, revived: res.revived, self: targetCombatant?.userId === ctx.from.id });
+      store.setGame(game);
+    }
     if (key === 'shield') current(game.combat).ac += 5;
     if (targetCombatant?.kind === 'player') healCombatant(targetCombatant, 0); // reset death saves if revived
     store.setCharacter(character);
@@ -1110,10 +1305,15 @@ export function createBot({ token, ownerId, store, agent }) {
     const game = requireDm(ctx); if (!game) return;
     const parts = argText(ctx).split('|').map((p) => p.trim()).filter(Boolean);
     if (parts.length < 3) return ctx.reply('فرمت: /vote سؤال | گزینه۱ | گزینه۲');
-    startVote(game, parts[0], parts.slice(1).map((fa, i) => ({ id: `opt${i}`, fa })), { type: 'dm' });
+    if (parts.length > 11) return ctx.reply('حداکثر ۱۰ گزینه می‌شه گذاشت.');
+    if (game.vote) await discardVote(game.chatId, game); // close any open poll first
+    startVote(game, parts[0], parts.slice(1).map((fa, i) => ({ id: `opt${i}`, fa })),
+      { type: 'dm' }, { timeoutMs: voteTimeoutMs });
     store.setGame(game);
     await sendVoteMessage(game.chatId, game);
-    await ctx.reply('رأی‌گیری شروع شد 🗳');
+    await ctx.reply(game.vote?.mode === 'poll'
+      ? 'نظرسنجی تلگرام توی گروه فرستاده شد 🗳'
+      : 'رأی‌گیری شروع شد 🗳');
   });
 
   bot.command('xp', async (ctx) => {
@@ -1137,6 +1337,14 @@ export function createBot({ token, ownerId, store, agent }) {
     await giveLoot(game.chatId, game, argText(ctx) || null);
     await ctx.reply('لوت داده شد 🎁');
   });
+
+  // Restart recovery: re-arm resolution timers for votes that were open
+  // when the bot stopped. Poll id/message id/deadline are persisted in the
+  // game state, so poll_answer updates keep counting and an expired vote
+  // resolves immediately instead of stalling the campaign.
+  for (const game of Object.values(store.data.games)) {
+    if (game.vote && !game.solo) scheduleVoteTimer(game.chatId, game);
+  }
 
   return bot;
 }

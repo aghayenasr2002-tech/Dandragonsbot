@@ -11,7 +11,8 @@ export function createGame({ chatId, hostId, dmMode = 'bot', dmId = null, campai
     players: [],           // userIds who joined (DM excluded in human mode)
     sceneId: null,         // bot-DM campaign position
     combat: null,
-    vote: null,            // { question, options:[{id,fa}], votes:{userId:optionId}, context }
+    vote: null,            // { question, options:[{id,fa}], votes:{userId:optionId}, context,
+                           //   mode:'poll'|'buttons', pollId, pollMessageId, deadline }
     pendingCheck: null,    // human-DM requested skill check
     createdAt: Date.now(),
   };
@@ -39,28 +40,90 @@ export function canStart(game, userId) {
   return { ok: true };
 }
 
-export function startVote(game, question, options, context = {}) {
-  game.vote = { question, options, votes: {}, context, startedAt: Date.now() };
+export function startVote(game, question, options, context = {}, { timeoutMs = null, now = Date.now() } = {}) {
+  game.vote = {
+    question, options, votes: {}, context, startedAt: now,
+    mode: null, pollId: null, pollMessageId: null,
+    deadline: timeoutMs ? now + timeoutMs : null,
+  };
   game.phase = 'voting';
   return game.vote;
 }
 
+export function tallyVotes(game) {
+  const tally = {};
+  if (!game.vote) return tally;
+  for (const o of game.vote.options) tally[o.id] = 0;
+  for (const [userId, optionId] of Object.entries(game.vote.votes)) {
+    if (game.players.includes(Number(userId)) && optionId in tally) tally[optionId] += 1;
+  }
+  return tally;
+}
+
+export function votedCount(game) {
+  if (!game.vote) return 0;
+  return Object.keys(game.vote.votes).filter((id) => game.players.includes(Number(id))).length;
+}
+
+export function allVoted(game) {
+  return Boolean(game.vote) && game.players.length > 0 && votedCount(game) >= game.players.length;
+}
+
+export function voteExpired(game, now = Date.now()) {
+  return Boolean(game.vote?.deadline) && now >= game.vote.deadline;
+}
+
+// Majority wins; a tie (including zero votes on timer expiry) is broken
+// randomly among the tied options so the game never stalls.
+export function resolveVote(game, rng = Math.random) {
+  if (!game.vote) return null;
+  const tally = tallyVotes(game);
+  const best = Math.max(...game.vote.options.map((o) => tally[o.id] || 0));
+  const tied = game.vote.options.filter((o) => (tally[o.id] || 0) === best).map((o) => o.id);
+  const winner = tied[Math.min(tied.length - 1, Math.floor(rng() * tied.length))];
+  return {
+    winner, tally, tied, tieBroken: tied.length > 1,
+    voted: votedCount(game), total: game.players.length,
+  };
+}
+
 // Returns { ok, complete, tally, winner } — complete when every player voted.
-export function castVote(game, userId, optionId) {
+// optionId === null retracts the vote (Telegram poll_answer with no options).
+export function castVote(game, userId, optionId, rng = Math.random) {
   if (!game.vote) return { ok: false, reason: 'رأی‌گیری فعالی نیست.' };
   if (!game.players.includes(userId)) return { ok: false, reason: 'فقط بازیکن‌های پارتی رأی می‌دن.' };
-  if (!game.vote.options.some((o) => o.id === optionId)) return { ok: false, reason: 'گزینه‌ی نامعتبر.' };
-  game.vote.votes[String(userId)] = optionId;
-  const tally = {};
-  for (const v of Object.values(game.vote.votes)) tally[v] = (tally[v] || 0) + 1;
-  const complete = Object.keys(game.vote.votes).length >= game.players.length;
-  let winner = null;
-  if (complete) {
-    winner = game.vote.options
-      .map((o) => ({ id: o.id, count: tally[o.id] || 0 }))
-      .sort((a, b) => b.count - a.count)[0].id;
+  if (optionId === null || optionId === undefined) {
+    delete game.vote.votes[String(userId)];
+  } else {
+    if (!game.vote.options.some((o) => o.id === optionId)) return { ok: false, reason: 'گزینه‌ی نامعتبر.' };
+    game.vote.votes[String(userId)] = optionId;
   }
-  return { ok: true, complete, tally, winner, voted: Object.keys(game.vote.votes).length, total: game.players.length };
+  const complete = allVoted(game);
+  const resolved = complete ? resolveVote(game, rng) : null;
+  return {
+    ok: true, complete, tally: tallyVotes(game),
+    winner: resolved?.winner ?? null, tied: resolved?.tied ?? [],
+    tieBroken: resolved?.tieBroken ?? false,
+    voted: votedCount(game), total: game.players.length,
+  };
+}
+
+// Apply a Telegram poll_answer update ({ poll_id, user:{id}, option_ids }).
+// Non-party voters are ignored; a mismatched poll id is ignored so a stale
+// poll from an earlier vote can't hijack the current one.
+export function applyPollAnswer(game, pollAnswer, rng = Math.random) {
+  if (!game.vote) return { ok: false, ignored: true, reason: 'رأی‌گیری فعالی نیست.' };
+  if (game.vote.pollId && pollAnswer?.poll_id !== game.vote.pollId) {
+    return { ok: false, ignored: true, reason: 'نظرسنجی قدیمی.' };
+  }
+  const userId = pollAnswer?.user?.id;
+  if (!game.players.includes(userId)) {
+    return { ok: false, ignored: true, reason: 'فقط بازیکن‌های پارتی رأی می‌دن.' };
+  }
+  const index = pollAnswer.option_ids?.[0];
+  const optionId = index === undefined ? null : game.vote.options[index]?.id;
+  if (index !== undefined && !optionId) return { ok: false, ignored: true, reason: 'گزینه‌ی نامعتبر.' };
+  return castVote(game, userId, optionId, rng);
 }
 
 // Host/DM removes a player from lobby or game.

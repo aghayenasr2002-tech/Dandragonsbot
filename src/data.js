@@ -72,6 +72,18 @@ export const MONSTERS = {
   animated_pants: { fa: 'شلوار تسخیرشده', en: 'Animated Pants', hp: 24, ac: 13, attackBonus: 5, damage: '1d8+3', xp: 200, dex: 16 },
   jealous_bard: { fa: 'بارد حسود', en: 'Jealous Bard', hp: 28, ac: 13, attackBonus: 5, damage: '1d8+3', xp: 200, dex: 15 },
   tavern_keeper_boss: { fa: 'مادام رُزی، صاحب میخانه', en: 'Madame Rozi', hp: 55, ac: 14, attackBonus: 6, damage: '2d6+3', xp: 700, dex: 13 },
+  // Brothel-quarter campaign locals (all adults, all ridiculous)
+  brothel_bouncer: { fa: 'قلدر دمِ در', en: 'Brothel Bouncer', hp: 26, ac: 13, attackBonus: 5, damage: '1d8+3', xp: 150, dex: 11 },
+  jealous_noble: { fa: 'اشراف‌زاده‌ی حسود', en: 'Jealous Noble', hp: 24, ac: 14, attackBonus: 5, damage: '1d8+3', xp: 200, dex: 14 },
+  rival_suitor: { fa: 'خواستگار رقیب', en: 'Rival Suitor', hp: 22, ac: 13, attackBonus: 5, damage: '1d8+2', xp: 150, dex: 15 },
+  brothel_guard: { fa: 'نگهبان مادام', en: 'Madame\'s Guard', hp: 32, ac: 15, attackBonus: 6, damage: '1d10+3', xp: 250, dex: 13 },
+  madame_boss: { fa: 'مادام فیروزه، رئیس محله', en: 'Madame Firouzeh', hp: 60, ac: 15, attackBonus: 7, damage: '2d6+4', xp: 900, dex: 14 },
+  // Wedding / pub-crawl / guild-tournament locals
+  drunk_uncle: { fa: 'عموی مست داماد', en: 'Drunk Uncle', hp: 22, ac: 11, attackBonus: 4, damage: '1d8+2', xp: 100, dex: 10 },
+  mother_in_law_boss: { fa: 'مادرزن آینده', en: 'Mother-in-Law', hp: 58, ac: 15, attackBonus: 7, damage: '2d6+4', xp: 900, dex: 13 },
+  pub_champion_boss: { fa: 'گروک تبرزن، افسانه‌ی میخانه‌ها', en: 'Grok the Legend', hp: 62, ac: 14, attackBonus: 7, damage: '2d8+4', xp: 1000, dex: 12 },
+  rival_adventurer: { fa: 'ماجراجوی رقیب', en: 'Rival Adventurer', hp: 26, ac: 14, attackBonus: 5, damage: '1d8+3', xp: 200, dex: 14 },
+  guild_champion_boss: { fa: 'سارا کماندار، قهرمان صنف', en: 'Sara the Champion', hp: 60, ac: 16, attackBonus: 7, damage: '2d6+4', xp: 1000, dex: 16 },
 };
 
 export const NPC_NAMES = [

@@ -25,7 +25,7 @@ const agent = proxy ? new HttpsProxyAgent(proxy) : undefined;
 const store = new Store(dataFile);
 const bot = createBot({ token, ownerId, store, agent });
 
-bot.launch()
+bot.launch({ allowedUpdates: ['message', 'callback_query', 'poll_answer', 'poll'] })
   .then(() => console.log('🎲 D&D bot is running. برای توقف Ctrl+C بزن.'))
   .catch((err) => {
     console.error('❌ ربات وصل نشد:', err?.message || err);
