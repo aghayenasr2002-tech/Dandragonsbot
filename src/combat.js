@@ -3,7 +3,7 @@ import { abilityMod, attackBonus } from './character.js';
 import { roll } from './dice.js';
 import { equippedWeapon } from './shop.js';
 import { monsterVariant } from './random.js';
-import { hpBar } from './format.js';
+import { esc, hpBar } from './format.js';
 import { isNamedBoss, personalName } from './flavor.js';
 
 // Conditions: { poisoned: roundsLeft, stunned: roundsLeft, prone: roundsLeft }
@@ -87,7 +87,7 @@ export function combatStatus(combat) {
     else if (c.kind === 'player' && c.hp <= 0) hp = c.stable ? '😴 بیهوش' : `🆘 افتاده ✅${c.deathSaves.success}/❌${c.deathSaves.fail}`;
     else hp = `${hpBar(c.hp, c.maxHp)} ${c.hp}/${c.maxHp}`;
     const conds = Object.keys(c.conditions || {}).map((k) => CONDITION_FA[k] || k).join(' ');
-    return `${marker} ${icon} **${c.name}** ${hp}${conds ? ' ' + conds : ''}`;
+    return `${marker} ${icon} **${esc(c.name)}** ${hp}${conds ? ' ' + conds : ''}`;
   });
   return `⚔️ **راند ${combat.round}**\n${lines.join('\n')}`;
 }

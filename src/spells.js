@@ -9,6 +9,7 @@
 import { CLASSES } from './data.js';
 import { abilityMod } from './character.js';
 import { roll } from './dice.js';
+import { esc } from './format.js';
 import { spellMissLine } from './flavor.js';
 
 // Who can cast, and with which ability. Wizard/Cleric are full casters,
@@ -374,8 +375,8 @@ export function castSpell(c, key, { target = null, rng = Math.random } = {}) {
     if (spell.level > 0) c.spellSlotsUsed[spell.level - 1] += 1;
 
     const spellOut = { key, ...spell };
-    const casterName = c.name || 'جادوگر';
-    const targetName = target?.name || 'هدف';
+    const casterName = esc(c.name || 'جادوگر');
+    const targetName = esc(target?.name || 'هدف');
 
     if (spell.kind === 'heal') {
       const rolled = Math.max(1, roll(spell.heal, { rng }).total + castingMod(c));
@@ -385,7 +386,7 @@ export function castSpell(c, key, { target = null, rng = Math.random } = {}) {
       const revived = before === 0 && healTarget.hp > 0;
       return {
         ok: true, spell: spellOut, healing, rolledHealing: rolled, revived,
-        text: `💚 ${casterName} ← ${healTarget.name || casterName}: **+${healing} HP**${revived ? ' و به هوش آمد!' : ''} (${healTarget.hp}/${healTarget.maxHp})`,
+        text: `💚 ${casterName} ← ${esc(healTarget.name || casterName)}: **+${healing} HP**${revived ? ' و به هوش آمد!' : ''} (${healTarget.hp}/${healTarget.maxHp})`,
       };
     }
 

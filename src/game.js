@@ -1,7 +1,9 @@
 // Per-group game state machine (Werewolf-style lobby/phases, reimplemented).
 // phase: 'lobby' | 'playing' | 'combat' | 'voting' | 'ended'
 // dmMode: 'bot' (built-in campaign) | 'human' (a player narrates)
-export function createGame({ chatId, hostId, dmMode = 'bot', dmId = null, campaignId = 'moon_temple', seed = null, solo = false, companions = [] }) {
+import { createJournal } from './journal.js';
+
+export function createGame({ chatId, hostId, dmMode = 'bot', dmId = null, campaignId = 'moon_temple', seed = null, solo = false, companions = [], journal = null }) {
   return {
     chatId, hostId, dmMode, dmId: dmMode === 'human' ? (dmId ?? hostId) : null,
     campaignId, solo: Boolean(solo), companions,
@@ -14,6 +16,7 @@ export function createGame({ chatId, hostId, dmMode = 'bot', dmId = null, campai
     vote: null,            // { question, options:[{id,fa}], votes:{userId:optionId}, context,
                            //   mode:'poll'|'buttons', pollId, pollMessageId, deadline }
     pendingCheck: null,    // human-DM requested skill check
+    journal: journal || createJournal(), // recap log (src/journal.js); restored on resume
     createdAt: Date.now(),
   };
 }

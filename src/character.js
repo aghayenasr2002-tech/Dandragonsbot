@@ -1,6 +1,6 @@
 import { ABILITIES, ABILITY_FA, CLASSES, RACES } from './data.js';
 import { rollAbilityScore, rollDie } from './dice.js';
-import { hpBar } from './format.js';
+import { esc, hpBar } from './format.js';
 import { maxFlasksFor } from './souls.js';
 
 export function abilityMod(score) {
@@ -75,12 +75,12 @@ export function formatSheet(c) {
   const items = c.items ? Object.entries(c.items).filter(([, n]) => n > 0) : [];
   const equip = [c.equipment?.weapon, c.equipment?.armor, c.equipment?.shield ? 'سپر' : null].filter(Boolean);
   return [
-    `🧙 **${c.name}** — ${race.fa} ${cls.fa} · سطح ${c.level}`,
+    `🧙 **${esc(c.name)}** — ${race.fa} ${cls.fa} · سطح ${c.level}`,
     `❤️ ${hpBar(c.hp, c.maxHp)} ${c.hp}/${c.maxHp}  🛡 AC ${c.ac}  ✨ XP ${c.xp}  🪙 ${c.gold}`,
     `⚔️ ${cls.weapon.fa} (${cls.weapon.damage}) · حمله +${attackBonus(c)}${c.maxFlasks ? `  🧪 فلاسک ${c.flasks ?? c.maxFlasks}/${c.maxFlasks}` : ''}`,
     `${ab('str')} · ${ab('dex')} · ${ab('con')}`,
     `${ab('int')} · ${ab('wis')} · ${ab('cha')}`,
-    ...(c.inventory?.length ? [`🎒 ${c.inventory.join('، ')}`] : []),
+    ...(c.inventory?.length ? [`🎒 ${c.inventory.map(esc).join('، ')}`] : []),
     ...(items.length ? [`🧪 ${items.map(([k, n]) => `${k} ×${n}`).join('، ')}`] : []),
     ...(equip.length ? [`🛡 تجهیزات: ${equip.join('، ')}`] : []),
   ].join('\n');
