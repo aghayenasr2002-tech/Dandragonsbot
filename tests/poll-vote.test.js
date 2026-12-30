@@ -183,7 +183,7 @@ test('poll_answer updates resolve the vote, stop the poll and announce', async (
   await bot.handleUpdate(upd(12, 0));
   assert.equal(store.getGame(-100).vote, null, 'vote resolved');
   assert.ok(sent.some((m) => m.stopPoll?.[1] === 7), 'stopPoll called');
-  assert.ok(sent.some((m) => /نتیجه‌ی رأی‌گیری/.test(m.text || '') && /غار/.test(m.text)));
+  assert.ok(sent.some((m) => /🗳/.test(m.text || '') && /غار/.test(m.text)));
 });
 
 test('restart recovery: expired open poll resolves on bot start', async () => {
@@ -201,5 +201,5 @@ test('restart recovery: expired open poll resolves on bot start', async () => {
   bot.telegram.stopPoll = async () => ({});
   await new Promise((r) => setTimeout(r, 80));
   assert.equal(store2.getGame(-100).vote, null, 'expired vote resolved after restart');
-  assert.ok(sent.some((t) => /نتیجه‌ی رأی‌گیری/.test(t) && /جنگل/.test(t)));
+  assert.ok(sent.some((t) => /🗳/.test(t) && /جنگل/.test(t)));
 });

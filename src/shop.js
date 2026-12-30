@@ -269,7 +269,7 @@ export function formatShop() {
         : item.acBase ? `AC ${item.acBase}${item.dexCap === null ? '+DEX' : item.dexCap ? `+DEX (حداکثر ${item.dexCap})` : ''}`
         : item.acBonus ? `+${item.acBonus} AC`
         : '';
-      lines.push(`• ${item.fa} (${item.en}) — ${item.price} طلا${stat ? ` — ${stat}` : ''} — \`/buy ${key}\``);
+      lines.push(`• **${item.fa}** ${item.price} طلا${stat ? ` · ${stat}` : ''} · \`/buy ${key}\``);
     }
     lines.push('');
   }

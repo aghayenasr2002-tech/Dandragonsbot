@@ -14,8 +14,8 @@ import { roll } from './dice.js';
 // Ranger is a half caster (slots from level 2). Everyone else: no spells.
 // Note: Ranger's casting ability is WIS even though its class primary in
 // data.js is DEX (used for weapon attacks).
-export const CASTING_ABILITY = { wizard: 'int', cleric: 'wis', ranger: 'wis', bard: 'cha', paladin: 'cha', warlock: 'cha', druid: 'wis' };
-export const FULL_CASTERS = ['wizard', 'cleric', 'bard', 'warlock', 'druid'];
+export const CASTING_ABILITY = { wizard: 'int', cleric: 'wis', ranger: 'wis', bard: 'cha', paladin: 'cha', warlock: 'cha', druid: 'wis', pyromancer: 'cha', astrologer: 'int', flame_cleric: 'wis' };
+export const FULL_CASTERS = ['wizard', 'cleric', 'bard', 'warlock', 'druid', 'pyromancer', 'astrologer', 'flame_cleric'];
 export const HALF_CASTERS = ['ranger', 'paladin'];
 export const isCaster = (cls) => cls in CASTING_ABILITY;
 
@@ -30,12 +30,12 @@ export const isCaster = (cls) => cls in CASTING_ABILITY;
 export const SPELLS = {
   // ---- Cantrips (level 0) ----
   fire_bolt: {
-    fa: 'تیر آتشین', en: 'Fire Bolt', level: 0, classes: ['wizard'],
+    fa: 'تیر آتشین', en: 'Fire Bolt', level: 0, classes: ['wizard', 'pyromancer'],
     kind: 'damage', damage: '1d10', attack: true,
     desc: 'یک شعله‌ی آتش به سمت هدف پرتاب می‌کنی.',
   },
   ray_of_frost: {
-    fa: 'پرتو یخ', en: 'Ray of Frost', level: 0, classes: ['wizard'],
+    fa: 'پرتو یخ', en: 'Ray of Frost', level: 0, classes: ['wizard', 'astrologer'],
     kind: 'damage', damage: '1d8', attack: true,
     desc: 'پرتو یخی که هدف را کند می‌کند (سرعتش کم می‌شود).',
   },
@@ -46,39 +46,39 @@ export const SPELLS = {
     desc: 'ابری از گاز سمی؛ هدف در صورت شکست در سیو مسموم می‌شود.',
   },
   sacred_flame: {
-    fa: 'شعله‌ی مقدس', en: 'Sacred Flame', level: 0, classes: ['cleric'],
+    fa: 'شعله‌ی مقدس', en: 'Sacred Flame', level: 0, classes: ['cleric', 'flame_cleric'],
     kind: 'damage', damage: '1d8', save: { ability: 'dex' },
     desc: 'نور مقدسی از آسمان روی هدف فرود می‌آید.',
   },
   guidance: {
-    fa: 'هدایت', en: 'Guidance', level: 0, classes: ['cleric', 'druid'],
+    fa: 'هدایت', en: 'Guidance', level: 0, classes: ['cleric', 'druid', 'flame_cleric'],
     kind: 'utility',
     desc: 'به یک چک توانایی بعدی +1d4 اضافه می‌کند.',
   },
 
   // ---- Level 1 ----
   magic_missile: {
-    fa: 'موشک جادویی', en: 'Magic Missile', level: 1, classes: ['wizard'],
+    fa: 'موشک جادویی', en: 'Magic Missile', level: 1, classes: ['wizard', 'astrologer'],
     kind: 'damage', damage: '3d4+3', autoHit: true,
     desc: 'سه موشک نیرویی که همیشه به هدف می‌خورند.',
   },
   shield: {
-    fa: 'سپر جادویی', en: 'Shield', level: 1, classes: ['wizard'],
+    fa: 'سپر جادویی', en: 'Shield', level: 1, classes: ['wizard', 'astrologer'],
     kind: 'utility',
     desc: 'تا شروع نوبت بعدی‌ات +۵ به AC اضافه می‌شود.',
   },
   cure_wounds: {
-    fa: 'درمان زخم‌ها', en: 'Cure Wounds', level: 1, classes: ['cleric', 'ranger', 'bard', 'paladin', 'druid'],
+    fa: 'درمان زخم‌ها', en: 'Cure Wounds', level: 1, classes: ['cleric', 'ranger', 'bard', 'paladin', 'druid', 'flame_cleric'],
     kind: 'heal', heal: '1d8',
     desc: 'با لمس، زخم‌ها را درمان می‌کنی (1d8 + مادفایر توانایی جادویی).',
   },
   healing_word: {
-    fa: 'کلمه‌ی درمان', en: 'Healing Word', level: 1, classes: ['cleric', 'bard', 'druid'],
+    fa: 'کلمه‌ی درمان', en: 'Healing Word', level: 1, classes: ['cleric', 'bard', 'druid', 'flame_cleric'],
     kind: 'heal', heal: '1d4',
     desc: 'با یک کلمه از راه دور درمان می‌کنی (1d4 + مادفایر).',
   },
   guiding_bolt: {
-    fa: 'تیر راهنما', en: 'Guiding Bolt', level: 1, classes: ['cleric'],
+    fa: 'تیر راهنما', en: 'Guiding Bolt', level: 1, classes: ['cleric', 'flame_cleric'],
     kind: 'damage', damage: '4d6', attack: true,
     desc: 'تیر نورانی؛ حمله‌ی بعدی به این هدف Advantage دارد.',
   },
@@ -96,40 +96,40 @@ export const SPELLS = {
 
   // ---- Level 2 ----
   scorching_ray: {
-    fa: 'پرتو سوزان', en: 'Scorching Ray', level: 2, classes: ['wizard'],
+    fa: 'پرتو سوزان', en: 'Scorching Ray', level: 2, classes: ['wizard', 'pyromancer'],
     kind: 'damage', damage: '6d6', attack: true,
     desc: 'سه پرتو آتش (در این بات ساده‌سازی شده: یک رول حمله، 6d6 آسیب).',
   },
   hold_person: {
-    fa: 'نگه‌داشتن شخص', en: 'Hold Person', level: 2, classes: ['wizard', 'cleric', 'bard', 'warlock', 'druid'],
+    fa: 'نگه‌داشتن شخص', en: 'Hold Person', level: 2, classes: ['wizard', 'cleric', 'bard', 'warlock', 'druid', 'astrologer', 'flame_cleric'],
     kind: 'utility', save: { ability: 'wis' },
     condition: 'stunned', conditionRounds: 3,
     desc: 'هدف فلج می‌شود (Stunned) مگر در سیو خرد موفق شود.',
   },
   prayer_of_healing: {
-    fa: 'دعای درمان', en: 'Prayer of Healing', level: 2, classes: ['cleric'],
+    fa: 'دعای درمان', en: 'Prayer of Healing', level: 2, classes: ['cleric', 'flame_cleric'],
     kind: 'heal', heal: '2d8',
     desc: 'دعایی آرام که زخم‌ها را می‌بندد (2d8 + مادفایر).',
   },
 
   // ---- Level 3 ----
   fireball: {
-    fa: 'گلوله‌ی آتش', en: 'Fireball', level: 3, classes: ['wizard'],
+    fa: 'گلوله‌ی آتش', en: 'Fireball', level: 3, classes: ['wizard', 'pyromancer'],
     kind: 'damage', damage: '8d6', save: { ability: 'dex' }, halfOnSave: true,
     desc: 'انفجار آتش؛ سیو چابکی برای نصف آسیب.',
   },
   lightning_bolt: {
-    fa: 'تیر آذرخش', en: 'Lightning Bolt', level: 3, classes: ['wizard'],
+    fa: 'تیر آذرخش', en: 'Lightning Bolt', level: 3, classes: ['wizard', 'astrologer'],
     kind: 'damage', damage: '8d6', save: { ability: 'dex' }, halfOnSave: true,
     desc: 'خطی از آذرخش؛ سیو چابکی برای نصف آسیب.',
   },
   spirit_guardians: {
-    fa: 'نگهبانان روح', en: 'Spirit Guardians', level: 3, classes: ['cleric'],
+    fa: 'نگهبانان روح', en: 'Spirit Guardians', level: 3, classes: ['cleric', 'flame_cleric'],
     kind: 'damage', damage: '3d8', save: { ability: 'wis' }, halfOnSave: true,
     desc: 'ارواح نگهبان دور تو می‌چرخند و به دشمن آسیب می‌زنند (ساده‌سازی شده).',
   },
   mass_healing_word: {
-    fa: 'کلمه‌ی درمان جمعی', en: 'Mass Healing Word', level: 3, classes: ['cleric', 'bard'],
+    fa: 'کلمه‌ی درمان جمعی', en: 'Mass Healing Word', level: 3, classes: ['cleric', 'bard', 'flame_cleric'],
     kind: 'heal', heal: '2d4',
     desc: 'موجی از درمان برای هم‌رزمان (در این بات روی یک هدف).',
   },
@@ -195,6 +195,32 @@ export const SPELLS = {
     kind: 'utility', save: { ability: 'wis' },
     condition: 'stunned', conditionRounds: 2,
     desc: 'رنگ‌های چرخان ذهن هدف را قفل می‌کنند (Stunned).',
+  },
+  // ---- Souls-like additions ----
+  ash_ember: {
+    fa: 'اخگر خاکستر', en: 'Ash Ember', level: 0, classes: ['pyromancer'],
+    kind: 'damage', damage: '1d8', attack: true,
+    desc: 'اخگری از خاکستر مردگان پرتاب می‌کنی.',
+  },
+  star_shard: {
+    fa: 'ترکش ستاره', en: 'Star Shard', level: 0, classes: ['astrologer'],
+    kind: 'damage', damage: '1d8', attack: true,
+    desc: 'تکه‌ای از نور ستاره‌ی خاموش، تیز مثل تیغ.',
+  },
+  flame_lash: {
+    fa: 'شلاق شعله', en: 'Flame Lash', level: 1, classes: ['pyromancer', 'flame_cleric'],
+    kind: 'damage', damage: '2d6', save: { ability: 'dex' }, halfOnSave: true,
+    desc: 'شلاقی از آتش مقدس؛ سیو چابکی برای نصف آسیب.',
+  },
+  ember_storm: {
+    fa: 'طوفان اخگر', en: 'Ember Storm', level: 2, classes: ['pyromancer'],
+    kind: 'damage', damage: '4d6', save: { ability: 'dex' }, halfOnSave: true,
+    desc: 'گردبادی از اخگرهای سوزان دور هدف می‌چرخد.',
+  },
+  starfall: {
+    fa: 'سقوط ستاره', en: 'Starfall', level: 3, classes: ['astrologer'],
+    kind: 'damage', damage: '6d6', save: { ability: 'dex' }, halfOnSave: true,
+    desc: 'ستاره‌ای خاموش را روی سر دشمن می‌اندازی.',
   },
 };
 
@@ -358,8 +384,7 @@ export function castSpell(c, key, { target = null, rng = Math.random } = {}) {
       const revived = before === 0 && healTarget.hp > 0;
       return {
         ok: true, spell: spellOut, healing, rolledHealing: rolled, revived,
-        text: `✨ ${casterName} «${spell.fa}» زد و ${healTarget.name || casterName} ${healing} HP درمان شد`
-          + `${revived ? ' و به هوش آمد!' : ''} (HP: ${healTarget.hp}/${healTarget.maxHp})`,
+        text: `💚 ${casterName} ← ${healTarget.name || casterName}: **+${healing} HP**${revived ? ' و به هوش آمد!' : ''} (${healTarget.hp}/${healTarget.maxHp})`,
       };
     }
 

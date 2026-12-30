@@ -22,6 +22,13 @@ export const CLASSES = {
   paladin: { fa: 'پالادین', en: 'Paladin', hitDie: 10, primary: 'str', acBase: 16, weapon: { fa: 'شمشیر بلند', damage: '1d8' } },
   warlock: { fa: 'وارلاک', en: 'Warlock', hitDie: 8, primary: 'cha', acBase: 13, weapon: { fa: 'Eldritch Blast', damage: '1d10' } },
   druid: { fa: 'دروید', en: 'Druid', hitDie: 8, primary: 'wis', acBase: 14, weapon: { fa: 'عصای چوبی', damage: '1d6' } },
+  // Souls-like archetypes (inspired by Elden Ring / Dark Souls, original)
+  exiled_knight: { fa: 'شوالیه‌ی تبعیدی', en: 'Exiled Knight', hitDie: 10, primary: 'str', acBase: 16, weapon: { fa: 'شمشیر شکسته‌ی شوالیه', damage: '1d8' }, desc: 'شوالیه‌ای بی‌سرزمین با زره سنگین و شمشیری کهنه.', gear: ['سپر خاکستری', 'شنل پاره'] },
+  pyromancer: { fa: 'آتش‌افروز', en: 'Pyromancer', hitDie: 8, primary: 'cha', acBase: 13, weapon: { fa: 'شعله‌ی خاکستر', damage: '1d8' }, desc: 'آتش را از خاکستر مردگان صدا می‌زند.', gear: ['دستکش آتش‌افروزی', 'کیسه‌ی خاکستر'] },
+  astrologer: { fa: 'جادوگر ستاره‌ای', en: 'Astrologer', hitDie: 6, primary: 'int', acBase: 12, weapon: { fa: 'تیغ ستاره‌ای', damage: '1d8' }, desc: 'از ستاره‌های خاموش جادو می‌خواند.', gear: ['عصای ستاره‌ای', 'نقشه‌ی آسمان مرده'] },
+  ronin: { fa: 'سامورایی بی‌ارباب', en: 'Ronin', hitDie: 10, primary: 'dex', acBase: 15, weapon: { fa: 'کاتانای بلند', damage: '1d10' }, desc: 'شمشیرزن سرگردان؛ یک ضربه، یک پایان.', gear: ['غلاف چوبی کاتانا', 'کلاه حصیری'] },
+  grave_robber: { fa: 'دزد مقبره', en: 'Grave Robber', hitDie: 8, primary: 'dex', acBase: 14, weapon: { fa: 'بیل تیز مقبره', damage: '1d6' }, desc: 'از مرده‌ها نمی‌ترسد؛ از زنده‌ها چرا.', gear: ['فانوس مقبره', 'طناب و قلاب'] },
+  flame_cleric: { fa: 'کشیش شعله', en: 'Flame Cleric', hitDie: 8, primary: 'wis', acBase: 15, weapon: { fa: 'گرز شعله‌ور', damage: '1d8' }, desc: 'دعاهایش بوی دود و آتش مقدس می‌دهد.', gear: ['کتاب دعای سوخته', 'شمع ابدی'] },
 };
 
 export const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -84,6 +91,13 @@ export const MONSTERS = {
   pub_champion_boss: { fa: 'گروک تبرزن، افسانه‌ی میخانه‌ها', en: 'Grok the Legend', hp: 62, ac: 14, attackBonus: 7, damage: '2d8+4', xp: 1000, dex: 12 },
   rival_adventurer: { fa: 'ماجراجوی رقیب', en: 'Rival Adventurer', hp: 26, ac: 14, attackBonus: 5, damage: '1d8+3', xp: 200, dex: 14 },
   guild_champion_boss: { fa: 'سارا کماندار، قهرمان صنف', en: 'Sara the Champion', hp: 60, ac: 16, attackBonus: 7, damage: '2d6+4', xp: 1000, dex: 16 },
+  // «سرزمین خاکستر» locals (souls-like, original)
+  hollow_knight: { fa: 'شوالیه‌ی توخالی', en: 'Hollow Knight', hp: 24, ac: 15, attackBonus: 5, damage: '1d8+3', xp: 200, dex: 10 },
+  ash_hound: { fa: 'سگ خاکستر', en: 'Ash Hound', hp: 14, ac: 13, attackBonus: 5, damage: '1d6+3', xp: 100, dex: 15 },
+  swamp_wretch: { fa: 'مرداب‌نشین پوسیده', en: 'Swamp Wretch', hp: 20, ac: 11, attackBonus: 4, damage: '1d6+2', xp: 150, dex: 9 },
+  cathedral_guardian: { fa: 'نگهبان کلیسا', en: 'Cathedral Guardian', hp: 48, ac: 16, attackBonus: 6, damage: '2d6+3', xp: 700, dex: 10 },
+  ash_dragon: { fa: 'اژدهای خاکستر', en: 'Ash Dragon', hp: 80, ac: 16, attackBonus: 7, damage: '2d10+4', xp: 1600, dex: 10, boss: true, phase2: { attackBonus: 2, damage: '3d8+4' } },
+  ash_lord: { fa: 'ارباب خاکستر، پادشاه سوخته', en: 'Lord of Ashes', hp: 110, ac: 17, attackBonus: 8, damage: '2d10+5', xp: 2500, dex: 12, boss: true, phase2: { attackBonus: 2, damage: '3d10+5' } },
 };
 
 export const NPC_NAMES = [

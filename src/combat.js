@@ -3,6 +3,7 @@ import { abilityMod, attackBonus } from './character.js';
 import { roll } from './dice.js';
 import { equippedWeapon } from './shop.js';
 import { monsterVariant } from './random.js';
+import { hpBar } from './format.js';
 
 // Conditions: { poisoned: roundsLeft, stunned: roundsLeft, prone: roundsLeft }
 export const CONDITION_FA = { poisoned: 'مسموم 🤢', stunned: 'گیج 💫', prone: 'افتاده ⬇️' };
@@ -51,7 +52,7 @@ export function startCombat(characters, monsterKeys, rng = Math.random, { varian
       attackBonus: variant ? variant.attackBonus : m.attackBonus,
       damage: variant ? variant.damage : m.damage,
       xp: variant ? variant.xp : m.xp,
-      conditions: {}, saveBonus: m.saveBonus ?? 0,
+      conditions: {}, saveBonus: m.saveBonus ?? 0, boss: Boolean(m.boss), phase2: false,
     });
   });
   combatants.sort((a, b) => b.initiative - a.initiative);
@@ -65,16 +66,16 @@ export const current = (combat) => combat.combatants[combat.turnIndex];
 export function combatStatus(combat) {
   if (!combat) return 'کامبتی در جریان نیست.';
   const lines = combat.combatants.map((c, i) => {
-    const marker = i === combat.turnIndex ? '👉 ' : '   ';
+    const marker = i === combat.turnIndex ? '👉' : '·';
+    const icon = c.kind === 'monster' ? (c.boss ? '👑' : '👹') : '🧙';
     let hp;
-    if (c.dead) hp = '💀 مرده';
-    else if (c.kind === 'player' && c.hp <= 0) hp = c.stable ? '😴 بیهوش ولی پایدار' : `🆘 افتاده (نجات مرگ: ✅${c.deathSaves.success}/❌${c.deathSaves.fail})`;
-    else if (c.hp <= 0) hp = '💀 مرده';
-    else hp = `HP ${c.hp}/${c.maxHp}`;
+    if (c.dead || (c.kind === 'monster' && c.hp <= 0)) hp = '💀';
+    else if (c.kind === 'player' && c.hp <= 0) hp = c.stable ? '😴 بیهوش' : `🆘 افتاده ✅${c.deathSaves.success}/❌${c.deathSaves.fail}`;
+    else hp = `${hpBar(c.hp, c.maxHp)} ${c.hp}/${c.maxHp}`;
     const conds = Object.keys(c.conditions || {}).map((k) => CONDITION_FA[k] || k).join(' ');
-    return `${marker}${c.kind === 'monster' ? '👹' : '🧙'} ${c.name} — ${hp} (Initiative ${c.initiative})${conds ? ' ' + conds : ''}`;
+    return `${marker} ${icon} **${c.name}** ${hp}${conds ? ' ' + conds : ''}`;
   });
-  return `⚔️ راند ${combat.round}\n${lines.join('\n')}`;
+  return `⚔️ **راند ${combat.round}**\n${lines.join('\n')}`;
 }
 
 // One attack. attacker: {name, bonus, damageExpr, conditions?}; target: combatant.

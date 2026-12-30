@@ -79,12 +79,10 @@ export function leaderboard(game) {
 
 export function formatLeaderboard(game, esc = (s) => s) {
   const rows = leaderboard(game);
-  if (!rows.length) return '🏆 **جدول رقابت** — هنوز امتیازی ثبت نشده.';
+  if (!rows.length) return '🏆 **جدول رقابت** — هنوز امتیازی نیست.';
   const medals = ['🥇', '🥈', '🥉'];
-  const lines = rows.map((r, i) =>
-    `${medals[i] || '•'} **${esc(r.name)}**: ${r.total} امتیاز` +
-    ` (دمیج ${r.damage}، کشتن ${r.kills}، چک ${r.checks}، درمان ${r.healing}، شجاعت ${r.bravery}، دلربایی ${r.flirt})`);
-  return `🏆 **جدول رقابت — کی بیشتر تلاش کرده؟**\n${lines.join('\n')}`;
+  const lines = rows.map((r, i) => `${medals[i] || '•'} **${esc(r.name)}** — ${r.total}`);
+  return `🏆 **جدول رقابت**\n${lines.join('\n')}`;
 }
 
 // Exactly one winner. participants: [{ userId, name, chaMod }] — chaMod is

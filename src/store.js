@@ -119,5 +119,7 @@ export function ensureCharacterFields(c) {
   c.hitDiceUsed = Number(c.hitDiceUsed) || 0;
   c.conditions = c.conditions && typeof c.conditions === 'object' ? c.conditions : {};
   c.gold = Number(c.gold) || 0;
+  c.maxFlasks = Math.max(1, Number(c.maxFlasks) || 3);
+  c.flasks = Number.isFinite(c.flasks) ? Math.max(0, Math.min(c.maxFlasks, c.flasks)) : c.maxFlasks;
   return c;
 }

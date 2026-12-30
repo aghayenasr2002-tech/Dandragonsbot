@@ -624,6 +624,118 @@ export const GUILD_CAMPAIGN = {
   ],
 };
 
+
+// Souls-like campaign: «سرزمین خاکستر» — ruined kingdom, bonfires, fog
+// gates, bloodstains. Short atmospheric scenes; mechanics in src/souls.js.
+export const ASH_CAMPAIGN = {
+  title: 'سرزمین خاکستر',
+  scenes: [
+    {
+      id: 'ash_wake',
+      text: '🔥 **سرزمین خاکستر**\n\nاز خاکستر بیدار می‌شوید. آسمان خاکستری است و برج‌های سوخته تا افق ادامه دارند.\nجلوتان شمشیری در خاکستر فرو رفته و دورش شعله‌ای کوچک می‌رقصد.',
+      bonfire: true,
+      choices: [
+        { id: 'road', fa: 'جاده‌ی خاکستری را دنبال کنید', next: 'hollow_road' },
+        { id: 'ruins', fa: 'خرابه‌های کنار جاده را بگردید (تحقیق)', skill: 'investigation', dc: 11, success: 'ruin_loot', fail: 'hollow_road' },
+      ],
+    },
+    {
+      id: 'ruin_loot',
+      text: '🏚 زیر آوار، صندوقی نیمه‌سوخته پیدا می‌کنید. داخلش هنوز چیزی می‌درخشد.',
+      loot: true,
+      choices: [{ id: 'onward', fa: 'به جاده برگردید', next: 'hollow_road' }],
+    },
+    {
+      id: 'hollow_road',
+      text: '🛡 شوالیه‌ای با زره زنگ‌زده وسط جاده ایستاده. سرش پایین است؛ شمشیرش روی زمین کشیده می‌شود.\nناگهان سر بلند می‌کند. چشم ندارد.',
+      combat: ['hollow_knight'],
+      next: 'ash_gate',
+    },
+    {
+      id: 'ash_gate',
+      text: '🏰 دروازه‌ی شهر سوخته. سگ‌های خاکستر روی دیوارها زوزه می‌کشند و بوی گوشت سوخته می‌آید.',
+      choices: [
+        { id: 'sneak', fa: 'از شکاف دیوار رد شوید (مخفی‌کاری)', skill: 'stealth', dc: 12, success: 'swamp_edge', fail: 'hound_pack' },
+        { id: 'charge', fa: 'مستقیم از دروازه وارد شوید', next: 'hound_pack' },
+      ],
+    },
+    {
+      id: 'hound_pack',
+      text: '🐺 سگ‌های خاکستر از میان دود بیرون می‌پرند؛ پوستشان هنوز دود می‌کند.',
+      combat: ['ash_hound', 'ash_hound'],
+      next: 'swamp_edge',
+    },
+    {
+      id: 'swamp_edge',
+      text: '🌫 **مرداب سم**\nآب سبز و غلیظ تا زانو می‌رسد. حباب‌ها می‌ترکند و بوی تخم‌مرغ گندیده همه‌جا هست. البته که مرداب سم هم هست.',
+      choices: [
+        { id: 'wade', fa: 'از مرداب رد شوید (بقا)', skill: 'survival', dc: 13, success: 'cathedral_bonfire', fail: 'swamp_fight' },
+        { id: 'bridge', fa: 'پل پوسیده را امتحان کنید (ورزشکاری)', skill: 'athletics', dc: 12, success: 'cathedral_bonfire', fail: 'swamp_fight' },
+      ],
+    },
+    {
+      id: 'swamp_fight',
+      text: '🧟 از آب، دست‌های پوسیده بیرون می‌آیند و مچ پایتان را می‌گیرند!',
+      combat: ['swamp_wretch', 'swamp_wretch'],
+      next: 'cathedral_bonfire',
+    },
+    {
+      id: 'cathedral_bonfire',
+      text: '⛪ کلیسای بزرگ، بی‌سقف و پر از خاکستر. وسطش آتشی مقدس هنوز می‌سوزد.\nاینجا امن است… فعلاً.',
+      bonfire: true,
+      choices: [
+        { id: 'nave', fa: 'وارد شبستان کلیسا شوید', next: 'guardian' },
+        { id: 'search', fa: 'محراب را بگردید (ادراک)', skill: 'perception', dc: 12, success: 'altar_loot', fail: 'guardian' },
+      ],
+    },
+    {
+      id: 'altar_loot',
+      text: '✨ زیر محراب، گنجینه‌ی کشیشان قدیمی پنهان است.',
+      loot: true,
+      choices: [{ id: 'nave2', fa: 'به شبستان بروید', next: 'guardian' }],
+    },
+    {
+      id: 'guardian',
+      text: '🗿 مجسمه‌ی عظیم نگهبان کلیسا تکان می‌خورد. سنگ ترک می‌خورد و چشم‌هایش روشن می‌شود.',
+      combat: ['cathedral_guardian'],
+      next: 'dragon_perch',
+    },
+    {
+      id: 'dragon_perch',
+      text: '🐉 روی برج ناقوس، اژدهایی از خاکستر خوابیده. هر نفسش جرقه بیرون می‌دهد.\nپشت سرش، پله‌های تخت پادشاه است.',
+      choices: [
+        { id: 'sneak_dragon', fa: 'بی‌صدا از کنارش رد شوید (مخفی‌کاری)', skill: 'stealth', dc: 15, success: 'fog_gate', fail: 'dragon_fight' },
+        { id: 'fight_dragon', fa: 'بیدارش کنید و بجنگید', next: 'dragon_fight' },
+      ],
+    },
+    {
+      id: 'dragon_fight',
+      text: '🔥 اژدهای خاکستر بال باز می‌کند و آسمان را سیاه می‌کند!',
+      combat: ['ash_dragon'],
+      next: 'fog_gate',
+    },
+    {
+      id: 'fog_gate',
+      text: '🌫 پله‌ها به دری از مه می‌رسند. از پشت مه صدای شمشیر کشیدن می‌آید.\nآتش مقدس کوچکی کنار در می‌سوزد؛ آخرین فرصت استراحت.',
+      bonfire: true,
+      fogGate: true,
+      choices: [{ id: 'enter_fog', fa: 'از دروازه‌ی مه رد شوید', next: 'ash_lord_fight' }],
+    },
+    {
+      id: 'ash_lord_fight',
+      text: '👑 تخت سوخته. پادشاهی با تاج ذوب‌شده روی آن نشسته؛ شمشیرش هنوز شعله دارد.\n«پس خاکستر، قهرمان فرستاده…»',
+      combat: ['ash_lord'],
+      next: 'ash_ending',
+    },
+    {
+      id: 'ash_ending',
+      text: '🏆 **آتش دوباره روشن شد**\n\nارباب خاکستر فرو می‌ریزد و شعله‌ی تخت آرام می‌شود. برای اولین بار، نور از میان ابرها رد می‌شود.\nسرزمین خاکستر هنوز سوخته است؛ ولی دیگر مرده نیست. 🔥',
+      loot: true,
+      end: true,
+    },
+  ],
+};
+
 export const CAMPAIGNS = {
   moon_temple: {
     id: 'moon_temple', title: CAMPAIGN.title, emoji: '🌙',
@@ -654,6 +766,11 @@ export const CAMPAIGNS = {
     id: 'pub_crawl', title: PUB_CRAWL_CAMPAIGN.title, emoji: '🍺',
     desc: '🔞🏆 کمدی بزرگسال رقابتی: پنج میخانه، پنج چالش و تاج افسانه‌ی شب؛ فقط یک برنده!',
     length: `${PUB_CRAWL_CAMPAIGN.scenes.length} صحنه`, adult: true, competitive: true, winnerText: PUB_CRAWL_CAMPAIGN.winnerText, scenes: PUB_CRAWL_CAMPAIGN.scenes,
+  },
+  land_of_ashes: {
+    id: 'land_of_ashes', title: ASH_CAMPAIGN.title, emoji: '🔥',
+    desc: '⚔️ سولزلایک: آتش مقدس، لکه‌ی خون، دروازه‌ی مه و ارباب خاکستر. بمیری روح‌هات می‌افتن؛ برگرد برشون دار!',
+    length: `${ASH_CAMPAIGN.scenes.length} صحنه`, adult: false, souls: true, scenes: ASH_CAMPAIGN.scenes,
   },
   guild_tournament: {
     id: 'guild_tournament', title: GUILD_CAMPAIGN.title, emoji: '🏆',

@@ -23,9 +23,14 @@ function targetsOf(scene) {
   return t;
 }
 
-test('seven campaigns registered, adult comedies marked 18+', () => {
+test('eight campaigns registered, adult comedies marked 18+', () => {
   const list = campaignList();
-  assert.equal(list.length, 7);
+  assert.equal(list.length, 8);
+  const ashes = getCampaign('land_of_ashes');
+  assert.equal(ashes.souls, true);
+  assert.ok(!ashes.adult);
+  assert.ok(ashes.scenes.some((sc) => sc.bonfire), 'has bonfires');
+  assert.ok(ashes.scenes.some((sc) => sc.fogGate), 'has fog gate');
   const cheeky = getCampaign('cheeky_tavern');
   assert.equal(cheeky.adult, true);
   assert.match(cheeky.desc, /🔞/);

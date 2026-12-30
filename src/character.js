@@ -1,5 +1,7 @@
 import { ABILITIES, ABILITY_FA, CLASSES, RACES } from './data.js';
 import { rollAbilityScore, rollDie } from './dice.js';
+import { hpBar } from './format.js';
+import { maxFlasksFor } from './souls.js';
 
 export function abilityMod(score) {
   return Math.floor((score - 10) / 2);
@@ -26,7 +28,8 @@ export function createCharacter({ userId, name, race, cls, rng = Math.random }) 
     level: 1, xp: 0, abilities, rolls,
     maxHp, hp: maxHp,
     ac: classData.acBase + Math.max(0, Math.min(2, abilityMod(abilities.dex))),
-    inventory: ['کوله‌پشتی ماجراجویی', 'مشعل ×۲', 'جیره‌ی سفر ×۳'],
+    inventory: ['کوله‌پشتی ماجراجویی', 'مشعل ×۲', 'جیره‌ی سفر ×۳', ...(classData.gear || [])],
+    flasks: maxFlasksFor(1), maxFlasks: maxFlasksFor(1),
     items: {}, equipment: { weapon: null, armor: null, shield: false },
     spellSlotsUsed: [0, 0, 0], hitDiceUsed: 0, conditions: {},
     gold: 10,
@@ -68,20 +71,17 @@ export function attackBonus(character) {
 
 export function formatSheet(c) {
   const race = RACES[c.race]; const cls = CLASSES[c.cls];
-  const abs = ABILITIES.map((ab) => {
-    const mod = abilityMod(c.abilities[ab]);
-    return `${ABILITY_FA[ab]}: ${c.abilities[ab]} (${mod >= 0 ? '+' : ''}${mod})`;
-  }).join('\n');
+  const ab = (k) => { const m = abilityMod(c.abilities[k]); return `${k.toUpperCase()} ${c.abilities[k]} (${m >= 0 ? '+' : ''}${m})`; };
+  const items = c.items ? Object.entries(c.items).filter(([, n]) => n > 0) : [];
+  const equip = [c.equipment?.weapon, c.equipment?.armor, c.equipment?.shield ? 'سپر' : null].filter(Boolean);
   return [
-    `🧙 **${c.name}** — ${race.fa} ${cls.fa} (سطح ${c.level})`,
-    `❤️ HP: ${c.hp}/${c.maxHp} | 🛡 AC: ${c.ac} | ✨ XP: ${c.xp}`,
-    `⚔️ سلاح: ${cls.weapon.fa} (${cls.weapon.damage}) | حمله: +${attackBonus(c)}`,
-    abs,
-    `🎒 اینونتوری: ${c.inventory.join('، ') || '—'}`,
-    ...(c.items && Object.keys(c.items).length
-      ? [`🧪 آیتم‌ها: ${Object.entries(c.items).filter(([, n]) => n > 0).map(([k, n]) => `${k} ×${n}`).join('، ')}`] : []),
-    ...(c.equipment?.weapon || c.equipment?.armor || c.equipment?.shield
-      ? [`🛡 تجهیزات: ${[c.equipment.weapon, c.equipment.armor, c.equipment.shield ? 'shield_item' : null].filter(Boolean).join('، ')}`] : []),
-    `🪙 طلا: ${c.gold}`,
+    `🧙 **${c.name}** — ${race.fa} ${cls.fa} · سطح ${c.level}`,
+    `❤️ ${hpBar(c.hp, c.maxHp)} ${c.hp}/${c.maxHp}  🛡 AC ${c.ac}  ✨ XP ${c.xp}  🪙 ${c.gold}`,
+    `⚔️ ${cls.weapon.fa} (${cls.weapon.damage}) · حمله +${attackBonus(c)}${c.maxFlasks ? `  🧪 فلاسک ${c.flasks ?? c.maxFlasks}/${c.maxFlasks}` : ''}`,
+    `${ab('str')} · ${ab('dex')} · ${ab('con')}`,
+    `${ab('int')} · ${ab('wis')} · ${ab('cha')}`,
+    ...(c.inventory?.length ? [`🎒 ${c.inventory.join('، ')}`] : []),
+    ...(items.length ? [`🧪 ${items.map(([k, n]) => `${k} ×${n}`).join('، ')}`] : []),
+    ...(equip.length ? [`🛡 تجهیزات: ${equip.join('، ')}`] : []),
   ].join('\n');
 }
