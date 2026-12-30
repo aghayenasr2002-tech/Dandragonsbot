@@ -2,6 +2,7 @@ import { CLASSES, MONSTERS } from './data.js';
 import { abilityMod, attackBonus } from './character.js';
 import { roll } from './dice.js';
 import { equippedWeapon } from './shop.js';
+import { monsterVariant } from './random.js';
 
 // Conditions: { poisoned: roundsLeft, stunned: roundsLeft, prone: roundsLeft }
 export const CONDITION_FA = { poisoned: 'مسموم 🤢', stunned: 'گیج 💫', prone: 'افتاده ⬇️' };
@@ -22,12 +23,13 @@ export function tickConditions(combatant) {
 export const hasCondition = (c, k) => Boolean(c.conditions?.[k]);
 
 // Build combatants from party characters + monster keys.
-export function startCombat(characters, monsterKeys, rng = Math.random) {
+export function startCombat(characters, monsterKeys, rng = Math.random, { variants = true } = {}) {
   const combatants = [];
   for (const c of characters) {
     const init = roll('1d20', { rng }).total + abilityMod(c.abilities.dex);
     combatants.push({
       kind: 'player', userId: c.userId, characterId: c.id, name: c.name,
+      isCompanion: Boolean(c.isCompanion), healer: Boolean(c.healer), level: c.level || 1,
       initiative: init, hp: c.hp, maxHp: c.maxHp, ac: c.ac + (c.tempAc || 0),
       conditions: { ...(c.conditions || {}) },
       deathSaves: { success: 0, fail: 0 }, stable: false, dead: false,
@@ -39,10 +41,16 @@ export function startCombat(characters, monsterKeys, rng = Math.random) {
     const init = roll('1d20', { rng }).total + abilityMod(m.dex);
     const sameCount = monsterKeys.filter((k) => k === key).length;
     const nth = monsterKeys.slice(0, i + 1).filter((k) => k === key).length;
+    const variant = variants ? monsterVariant(key, rng) : null;
     combatants.push({
       kind: 'monster', key, id: `${key}-${i + 1}`,
-      name: sameCount > 1 ? `${m.fa} ${nth}` : m.fa,
-      initiative: init, hp: m.hp, maxHp: m.hp, ac: m.ac,
+      name: variant ? variant.name : (sameCount > 1 ? `${m.fa} ${nth}` : m.fa),
+      initiative: init,
+      hp: variant ? variant.hp : m.hp, maxHp: variant ? variant.hp : m.hp,
+      ac: variant ? variant.ac : m.ac,
+      attackBonus: variant ? variant.attackBonus : m.attackBonus,
+      damage: variant ? variant.damage : m.damage,
+      xp: variant ? variant.xp : m.xp,
       conditions: {}, saveBonus: m.saveBonus ?? 0,
     });
   });
@@ -134,7 +142,12 @@ export function playerAttacker(character) {
 
 export function monsterAttacker(combatant) {
   const m = MONSTERS[combatant.key];
-  return { name: combatant.name, bonus: m.attackBonus, damageExpr: m.damage, conditions: combatant.conditions || {} };
+  return {
+    name: combatant.name,
+    bonus: combatant.attackBonus ?? m.attackBonus,
+    damageExpr: combatant.damage || m.damage,
+    conditions: combatant.conditions || {},
+  };
 }
 
 function takesTurn(c) {
@@ -170,5 +183,5 @@ export function combatResult(combat) {
 
 export function totalMonsterXp(combat) {
   return combat.combatants.filter((c) => c.kind === 'monster')
-    .reduce((sum, c) => sum + MONSTERS[c.key].xp, 0);
+    .reduce((sum, c) => sum + (c.xp ?? MONSTERS[c.key].xp), 0);
 }

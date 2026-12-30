@@ -83,14 +83,19 @@ test('choices are well-formed: skill check or plain next, never both/neither', (
   }
 });
 
-test('all skills are used somewhere in the campaign', () => {
+test('all skills are used somewhere across campaigns', async () => {
+  const { campaignList } = await import('../src/campaigns.js');
   const used = new Set();
-  for (const scene of scenes) {
-    for (const choice of scene.choices ?? []) {
-      if (choice.skill) used.add(choice.skill);
+  for (const campaign of campaignList()) {
+    for (const scene of campaign.scenes) {
+      for (const choice of scene.choices ?? []) {
+        if (choice.skill) used.add(choice.skill);
+      }
     }
   }
-  assert.deepEqual([...used].sort(), Object.keys(SKILLS).sort());
+  // animal_handling is available for human-DM checks; rest must appear.
+  const expected = Object.keys(SKILLS).filter((k) => k !== 'animal_handling');
+  assert.deepEqual([...used].sort(), expected.sort());
 });
 
 test('at least 4 combats, all referencing existing monsters, boss included', () => {

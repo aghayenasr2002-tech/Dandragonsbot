@@ -6,6 +6,9 @@ export const RACES = {
   halfling: { fa: 'هافلینگ', en: 'Halfling', bonuses: { dex: 2, cha: 1 } },
   tiefling: { fa: 'تیفلینگ', en: 'Tiefling', bonuses: { cha: 2, int: 1 } },
   dragonborn: { fa: 'دراگون‌بورن', en: 'Dragonborn', bonuses: { str: 2, cha: 1 } },
+  gnome: { fa: 'گنوم', en: 'Gnome', bonuses: { int: 2, dex: 1 } },
+  half_orc: { fa: 'نیمه‌اورک', en: 'Half-Orc', bonuses: { str: 2, con: 1 } },
+  aasimar: { fa: 'آسیمار', en: 'Aasimar', bonuses: { cha: 2, wis: 1 } },
 };
 
 export const CLASSES = {
@@ -15,6 +18,10 @@ export const CLASSES = {
   cleric: { fa: 'کلریک', en: 'Cleric', hitDie: 8, primary: 'wis', acBase: 15, weapon: { fa: 'گرز', damage: '1d6' } },
   ranger: { fa: 'رنجر', en: 'Ranger', hitDie: 10, primary: 'dex', acBase: 14, weapon: { fa: 'کمان بلند', damage: '1d8' } },
   barbarian: { fa: 'بربر', en: 'Barbarian', hitDie: 12, primary: 'str', acBase: 14, weapon: { fa: 'تبر بزرگ', damage: '1d12' } },
+  bard: { fa: 'بارد', en: 'Bard', hitDie: 8, primary: 'cha', acBase: 13, weapon: { fa: 'راپیر', damage: '1d8' } },
+  paladin: { fa: 'پالادین', en: 'Paladin', hitDie: 10, primary: 'str', acBase: 16, weapon: { fa: 'شمشیر بلند', damage: '1d8' } },
+  warlock: { fa: 'وارلاک', en: 'Warlock', hitDie: 8, primary: 'cha', acBase: 13, weapon: { fa: 'Eldritch Blast', damage: '1d10' } },
+  druid: { fa: 'دروید', en: 'Druid', hitDie: 8, primary: 'wis', acBase: 14, weapon: { fa: 'عصای چوبی', damage: '1d6' } },
 };
 
 export const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -28,6 +35,12 @@ export const SKILLS = {
   arcana: { fa: 'دانش جادو', ability: 'int' },
   persuasion: { fa: 'متقاعدسازی', ability: 'cha' },
   investigation: { fa: 'تحقیق', ability: 'int' },
+  deception: { fa: 'فریب‌کاری', ability: 'cha' },
+  performance: { fa: 'اجرا و نمایش', ability: 'cha' },
+  intimidation: { fa: 'ترساندن', ability: 'cha' },
+  survival: { fa: 'بقا', ability: 'wis' },
+  animal_handling: { fa: 'رام‌کردن حیوان', ability: 'wis' },
+  sleight: { fa: 'تردستی', ability: 'dex' },
 };
 
 export const MONSTERS = {
@@ -42,7 +55,31 @@ export const MONSTERS = {
   mimic: { fa: 'میمیک', en: 'Mimic', hp: 45, ac: 12, attackBonus: 5, damage: '1d8+3', xp: 450, dex: 12 },
   // Boss of «معبد گمشده‌ی ماه»: a fallen priest of the moon goddess.
   dark_priest: { fa: 'کاهن تاریکی', en: 'Dark Priest', hp: 65, ac: 15, attackBonus: 6, damage: '2d8+3', xp: 1100, dex: 12 },
+  bandit: { fa: 'راهزن', en: 'Bandit', hp: 11, ac: 12, attackBonus: 3, damage: '1d6+1', xp: 25, dex: 12 },
+  giant_rat: { fa: 'موش غول‌پیکر', en: 'Giant Rat', hp: 7, ac: 12, attackBonus: 4, damage: '1d4+2', xp: 25, dex: 15 },
+  hobgoblin: { fa: 'هاب‌گابلین', en: 'Hobgoblin', hp: 11, ac: 18, attackBonus: 3, damage: '1d8+1', xp: 100, dex: 12 },
+  bugbear: { fa: 'باگ‌بر', en: 'Bugbear', hp: 27, ac: 16, attackBonus: 4, damage: '2d8+2', xp: 200, dex: 14 },
+  ghoul: { fa: 'غول قبرستان', en: 'Ghoul', hp: 22, ac: 12, attackBonus: 4, damage: '2d4+2', xp: 200, dex: 15 },
+  wight: { fa: 'وایت', en: 'Wight', hp: 45, ac: 14, attackBonus: 4, damage: '1d8+2', xp: 700, dex: 14 },
+  owlbear: { fa: 'جغدخرس', en: 'Owlbear', hp: 59, ac: 13, attackBonus: 7, damage: '2d8+5', xp: 700, dex: 12 },
+  harpy: { fa: 'هارپی', en: 'Harpy', hp: 38, ac: 11, attackBonus: 3, damage: '2d4+1', xp: 200, dex: 13 },
+  young_red_dragon: { fa: 'اژدهای سرخ جوان', en: 'Young Red Dragon', hp: 85, ac: 17, attackBonus: 7, damage: '2d10+4', xp: 1800, dex: 10 },
+  // Cheeky-campaign locals (all adults, all ridiculous)
+  drunken_dwarf: { fa: 'دورف مست', en: 'Drunken Dwarf', hp: 18, ac: 11, attackBonus: 4, damage: '1d6+2', xp: 50, dex: 9 },
+  tavern_thug: { fa: 'قلدر میخانه', en: 'Tavern Thug', hp: 16, ac: 12, attackBonus: 4, damage: '1d6+2', xp: 50, dex: 11 },
+  angry_cook: { fa: 'آشپز عصبانی', en: 'Angry Cook', hp: 20, ac: 12, attackBonus: 5, damage: '1d8+2', xp: 100, dex: 13 },
+  rude_parrot: { fa: 'طوطی بی‌ادب', en: 'Rude Parrot', hp: 8, ac: 14, attackBonus: 4, damage: '1d4+2', xp: 50, dex: 16 },
+  animated_pants: { fa: 'شلوار تسخیرشده', en: 'Animated Pants', hp: 24, ac: 13, attackBonus: 5, damage: '1d8+3', xp: 200, dex: 16 },
+  jealous_bard: { fa: 'بارد حسود', en: 'Jealous Bard', hp: 28, ac: 13, attackBonus: 5, damage: '1d8+3', xp: 200, dex: 15 },
+  tavern_keeper_boss: { fa: 'مادام رُزی، صاحب میخانه', en: 'Madame Rozi', hp: 55, ac: 14, attackBonus: 6, damage: '2d6+3', xp: 700, dex: 13 },
 };
+
+export const NPC_NAMES = [
+  'پیرمرد نانوا، حاجی بربری', 'سارا، شکارچی جایزه‌بگیر', 'استاد فنریر، آهنگر دورف',
+  'لیلا، فال‌گیر دوره‌گرد', 'برادر توماس، راهب گمشده', 'نینا، دزد بازنشسته',
+  'کاپیتان رُستم، نگهبان جاده', 'خاله مریم، گیاه‌شناس', 'زَک، بارد بی‌خانمان',
+  'مادام رُزی، صاحب میخانه', 'گروک، نیمه‌اورک شاعر', 'پروفسور پاپیون، گنوم مخترع',
+];
 
 export const LOOT_TABLE = [
   { fa: 'معجون درمان (Potion of Healing)', value: 50 },
@@ -51,6 +88,14 @@ export const LOOT_TABLE = [
   { fa: 'طومار جادوی Shield', value: 75 },
   { fa: 'جواهر کوچک یاقوت', value: 150 },
   { fa: 'طناب ابریشمی ۵۰ فوتی', value: 10 },
+  { fa: 'معجون درمان بزرگ', value: 120 },
+  { fa: 'گردنبند نقره‌ی ماه', value: 90 },
+  { fa: 'نقشه‌ی گنج نیمه‌سوخته', value: 60 },
+  { fa: 'سکه‌های باستانی (مشت)', value: 80 },
+  { fa: 'حلقه‌ی ساده‌ی جادویی', value: 200 },
+  { fa: 'بطری شراب الفی کهنه', value: 45 },
+  { fa: 'دندان اژدها', value: 175 },
+  { fa: 'کیسه‌ی ادویه‌ی کمیاب', value: 55 },
 ];
 
 // Built-in campaign for bot-DM mode: «معبد گمشده‌ی ماه», three chapters,

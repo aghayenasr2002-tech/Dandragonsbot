@@ -37,7 +37,7 @@ test('natural 1 always misses, low roll vs high AC misses without damage', () =>
 });
 
 test('nextTurn skips dead and combat ends correctly', () => {
-  const combat = startCombat([hero(1, 'الف')], ['goblin']);
+  const combat = startCombat([hero(1, 'الف')], ['goblin'], Math.random, { variants: false });
   const monster = combat.combatants.find((c) => c.kind === 'monster');
   monster.hp = 0;
   assert.equal(combatOver(combat), true);

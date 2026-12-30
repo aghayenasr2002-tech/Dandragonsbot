@@ -14,9 +14,9 @@ import { roll } from './dice.js';
 // Ranger is a half caster (slots from level 2). Everyone else: no spells.
 // Note: Ranger's casting ability is WIS even though its class primary in
 // data.js is DEX (used for weapon attacks).
-export const CASTING_ABILITY = { wizard: 'int', cleric: 'wis', ranger: 'wis' };
-export const FULL_CASTERS = ['wizard', 'cleric'];
-export const HALF_CASTERS = ['ranger'];
+export const CASTING_ABILITY = { wizard: 'int', cleric: 'wis', ranger: 'wis', bard: 'cha', paladin: 'cha', warlock: 'cha', druid: 'wis' };
+export const FULL_CASTERS = ['wizard', 'cleric', 'bard', 'warlock', 'druid'];
+export const HALF_CASTERS = ['ranger', 'paladin'];
 export const isCaster = (cls) => cls in CASTING_ABILITY;
 
 // Spell catalog. level 0 = cantrip (free, no slot).
@@ -51,7 +51,7 @@ export const SPELLS = {
     desc: 'نور مقدسی از آسمان روی هدف فرود می‌آید.',
   },
   guidance: {
-    fa: 'هدایت', en: 'Guidance', level: 0, classes: ['cleric'],
+    fa: 'هدایت', en: 'Guidance', level: 0, classes: ['cleric', 'druid'],
     kind: 'utility',
     desc: 'به یک چک توانایی بعدی +1d4 اضافه می‌کند.',
   },
@@ -68,12 +68,12 @@ export const SPELLS = {
     desc: 'تا شروع نوبت بعدی‌ات +۵ به AC اضافه می‌شود.',
   },
   cure_wounds: {
-    fa: 'درمان زخم‌ها', en: 'Cure Wounds', level: 1, classes: ['cleric', 'ranger'],
+    fa: 'درمان زخم‌ها', en: 'Cure Wounds', level: 1, classes: ['cleric', 'ranger', 'bard', 'paladin', 'druid'],
     kind: 'heal', heal: '1d8',
     desc: 'با لمس، زخم‌ها را درمان می‌کنی (1d8 + مادفایر توانایی جادویی).',
   },
   healing_word: {
-    fa: 'کلمه‌ی درمان', en: 'Healing Word', level: 1, classes: ['cleric'],
+    fa: 'کلمه‌ی درمان', en: 'Healing Word', level: 1, classes: ['cleric', 'bard', 'druid'],
     kind: 'heal', heal: '1d4',
     desc: 'با یک کلمه از راه دور درمان می‌کنی (1d4 + مادفایر).',
   },
@@ -88,7 +88,7 @@ export const SPELLS = {
     desc: 'هدفت را نشان می‌کنی؛ حمله‌هایت به او +1d6 آسیب اضافه می‌زنند.',
   },
   entangle: {
-    fa: 'درهم‌تنیدگی', en: 'Entangle', level: 1, classes: ['ranger'],
+    fa: 'درهم‌تنیدگی', en: 'Entangle', level: 1, classes: ['ranger', 'druid'],
     kind: 'utility', save: { ability: 'str' },
     condition: 'prone', conditionRounds: 1,
     desc: 'پیچک‌ها از زمین بیرون می‌زنند و هدف را زمین می‌زنند (Prone).',
@@ -101,7 +101,7 @@ export const SPELLS = {
     desc: 'سه پرتو آتش (در این بات ساده‌سازی شده: یک رول حمله، 6d6 آسیب).',
   },
   hold_person: {
-    fa: 'نگه‌داشتن شخص', en: 'Hold Person', level: 2, classes: ['wizard', 'cleric'],
+    fa: 'نگه‌داشتن شخص', en: 'Hold Person', level: 2, classes: ['wizard', 'cleric', 'bard', 'warlock', 'druid'],
     kind: 'utility', save: { ability: 'wis' },
     condition: 'stunned', conditionRounds: 3,
     desc: 'هدف فلج می‌شود (Stunned) مگر در سیو خرد موفق شود.',
@@ -129,9 +129,72 @@ export const SPELLS = {
     desc: 'ارواح نگهبان دور تو می‌چرخند و به دشمن آسیب می‌زنند (ساده‌سازی شده).',
   },
   mass_healing_word: {
-    fa: 'کلمه‌ی درمان جمعی', en: 'Mass Healing Word', level: 3, classes: ['cleric'],
+    fa: 'کلمه‌ی درمان جمعی', en: 'Mass Healing Word', level: 3, classes: ['cleric', 'bard'],
     kind: 'heal', heal: '2d4',
     desc: 'موجی از درمان برای هم‌رزمان (در این بات روی یک هدف).',
+  },
+
+  // ---- Bard / Warlock / Druid / Paladin additions ----
+  vicious_mockery: {
+    fa: 'تمسخر گزنده', en: 'Vicious Mockery', level: 0, classes: ['bard'],
+    kind: 'damage', damage: '1d4', save: { ability: 'wis' },
+    desc: 'یه تیکه‌ی چنان سنگین می‌اندازی که هدف از خجالت آسیب می‌خورد.',
+  },
+  eldritch_blast: {
+    fa: 'انفجار ماورایی', en: 'Eldritch Blast', level: 0, classes: ['warlock'],
+    kind: 'damage', damage: '1d10', attack: true,
+    desc: 'پرتو نیروی تاریک از پیمان وارلاک.',
+  },
+  thorn_whip: {
+    fa: 'شلاق خار', en: 'Thorn Whip', level: 0, classes: ['druid'],
+    kind: 'damage', damage: '1d6', attack: true,
+    desc: 'پیچک خاردار به سمت هدف شلاق می‌زند.',
+  },
+  produce_flame: {
+    fa: 'شعله‌ی طبیعت', en: 'Produce Flame', level: 0, classes: ['druid'],
+    kind: 'damage', damage: '1d8', attack: true,
+    desc: 'شعله‌ای در کف دستت می‌سازی و پرتابش می‌کنی.',
+  },
+  divine_smite: {
+    fa: 'ضربه‌ی مقدس', en: 'Divine Smite', level: 1, classes: ['paladin'],
+    kind: 'damage', damage: '2d8', attack: true,
+    desc: 'سلاحت با نور مقدس می‌درخشد و ضربه‌ای آسمانی می‌زند.',
+  },
+  hellish_rebuke: {
+    fa: 'سرزنش جهنمی', en: 'Hellish Rebuke', level: 1, classes: ['warlock'],
+    kind: 'damage', damage: '2d10', save: { ability: 'dex' }, halfOnSave: true,
+    desc: 'شعله‌های جهنمی دور کسی که اذیتت کرده حلقه می‌زنند.',
+  },
+  dissonant_whispers: {
+    fa: 'زمزمه‌های ناهنجار', en: 'Dissonant Whispers', level: 1, classes: ['bard'],
+    kind: 'damage', damage: '3d6', save: { ability: 'wis' }, halfOnSave: true,
+    desc: 'ملودی وحشتناکی که فقط هدف می‌شنود و از درد فرار می‌کند.',
+  },
+  moonbeam: {
+    fa: 'پرتو ماه', en: 'Moonbeam', level: 2, classes: ['druid'],
+    kind: 'damage', damage: '2d10', save: { ability: 'con' }, halfOnSave: true,
+    desc: 'ستونی از نور ماه روی هدف فرود می‌آید.',
+  },
+  shatter: {
+    fa: 'خردکننده', en: 'Shatter', level: 2, classes: ['bard', 'warlock', 'wizard'],
+    kind: 'damage', damage: '3d8', save: { ability: 'con' }, halfOnSave: true,
+    desc: 'صدای مهیب جادویی که استخوان و شیشه را می‌لرزاند.',
+  },
+  aid: {
+    fa: 'یاری', en: 'Aid', level: 2, classes: ['paladin', 'cleric'],
+    kind: 'heal', heal: '2d6',
+    desc: 'موجی از نیروی مقدس که هم‌رزمان را سرپا نگه می‌دارد.',
+  },
+  branding_smite: {
+    fa: 'ضربه‌ی داغ‌گذار', en: 'Branding Smite', level: 2, classes: ['paladin'],
+    kind: 'damage', damage: '2d6', attack: true,
+    desc: 'سلاحت با نور سوزان می‌درخشد و هدف را نشان می‌کند.',
+  },
+  hypnotic_pattern: {
+    fa: 'نقش هیپنوتیزمی', en: 'Hypnotic Pattern', level: 3, classes: ['bard', 'warlock', 'wizard'],
+    kind: 'utility', save: { ability: 'wis' },
+    condition: 'stunned', conditionRounds: 2,
+    desc: 'رنگ‌های چرخان ذهن هدف را قفل می‌کنند (Stunned).',
   },
 };
 

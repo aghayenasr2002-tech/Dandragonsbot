@@ -1,9 +1,12 @@
 // Per-group game state machine (Werewolf-style lobby/phases, reimplemented).
 // phase: 'lobby' | 'playing' | 'combat' | 'voting' | 'ended'
 // dmMode: 'bot' (built-in campaign) | 'human' (a player narrates)
-export function createGame({ chatId, hostId, dmMode = 'bot', dmId = null }) {
+export function createGame({ chatId, hostId, dmMode = 'bot', dmId = null, campaignId = 'moon_temple', seed = null, solo = false, companions = [] }) {
   return {
     chatId, hostId, dmMode, dmId: dmMode === 'human' ? (dmId ?? hostId) : null,
+    campaignId, solo: Boolean(solo), companions,
+    seed: seed ?? Math.floor(Math.random() * 2 ** 31), // per-run variation
+    randomCounter: 0,
     phase: 'lobby',
     players: [],           // userIds who joined (DM excluded in human mode)
     sceneId: null,         // bot-DM campaign position

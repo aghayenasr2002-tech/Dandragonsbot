@@ -1,5 +1,8 @@
 import { Markup, Telegraf } from 'telegraf';
-import { CAMPAIGN, CLASSES, LOOT_TABLE, MONSTERS, RACES, SKILLS } from './data.js';
+import { CLASSES, MONSTERS, RACES, SKILLS } from './data.js';
+import { campaignList, campaignScene, getCampaign } from './campaigns.js';
+import { jitterDc, randomLoot, rollRandomEvent, runRng, shuffle } from './random.js';
+import { chooseCompanionAction, makeCompanions, scaleCompanions } from './companions.js';
 import { formatRoll, parseDice, roll } from './dice.js';
 import { abilityMod, awardXp, createCharacter, formatSheet } from './character.js';
 import {
@@ -14,7 +17,7 @@ import { SHOP_ITEMS, buyItem, ensureInventory, equipItem, formatShop, sellItem, 
 const TURN_TIMEOUT_MS = 120_000;
 const MAX_CHARACTERS = 5;
 const esc = (s) => String(s ?? '').replace(/[*_`[\]]/g, '');
-const sceneById = (id) => CAMPAIGN.scenes.find((s) => s.id === id);
+const sceneById = (game, id) => campaignScene(game?.campaignId, id);
 
 export function createBot({ token, ownerId, store, agent }) {
   const bot = new Telegraf(token, agent ? { telegram: { agent } } : {});
@@ -92,7 +95,9 @@ export function createBot({ token, ownerId, store, agent }) {
     '/shop — فروشگاه | /buy potion_healing | /sell dagger',
     '/equip longsword — تجهیز سلاح/زره | /use potion_healing — استفاده از آیتم',
     '/rest long — استراحت طولانی | /rest short — استراحت کوتاه (Hit Die)',
-    '/stats — آمار کلی', '',
+    '/stats — آمار کلی',
+    '/solo — بازی تک‌نفره با ربات DM و همراه‌های هوش مصنوعی (پیوی)',
+    '/campaigns — لیست کمپین‌ها', '',
     '👥 گروه:',
     '/newgame — ساخت لابی (DM ربات یا انسان)',
     '/party — وضعیت پارتی',
@@ -112,6 +117,13 @@ export function createBot({ token, ownerId, store, agent }) {
     const s = store.data.stats;
     return ctx.reply(`📊 آمار:\n🎮 بازی‌ها: ${s.gamesPlayed}\n⚔️ کامبت‌های برده‌شده: ${s.combatsWon}\n🧙 کاراکترهای ساخته‌شده: ${s.charactersCreated}`);
   });
+
+  bot.command('campaigns', (ctx) => ctx.reply(
+    '📚 **کمپین‌های ربات DM**\n\n' + campaignList().map((c) =>
+      `${c.emoji} **${c.title}** (${c.length})${c.adult ? ' 🔞' : ''}\n${c.desc}`).join('\n\n') +
+    '\n\n🎲 هر بار بازی، اتفاق‌های تصادفی، لوت و هیولاها فرق می‌کنن؛ تکرار دقیق نداریم!' +
+    '\nشروع: توی گروه /newgame یا تک‌نفره توی پیوی /solo',
+    { parse_mode: 'Markdown' }));
 
   bot.command('roll', (ctx) => {
     const parts = argText(ctx).split(/\s+/).filter(Boolean);
@@ -310,22 +322,120 @@ export function createBot({ token, ownerId, store, agent }) {
   });
 
   // ---------- lobby ----------
+  const progressOf = (chatId) => {
+    const pr = store.getCampaignProgress(chatId);
+    if (!pr) return null;
+    return { campaignId: pr.campaignId || 'moon_temple', sceneId: pr.sceneId, seed: pr.seed, solo: pr.solo };
+  };
+  const campaignButtons = (prefix) => campaignList().map((c) => [
+    Markup.button.callback(`${c.emoji} ${c.title} (${c.length})${c.adult ? ' 🔞' : ''}`, `${prefix}:${c.id}`),
+  ]);
+
   bot.command('newgame', async (ctx) => {
-    if (!isGroup(ctx)) return ctx.reply('بازی توی گروه ساخته می‌شه. ربات رو به گروه اضافه کن و اونجا /newgame بزن.');
+    if (!isGroup(ctx)) return ctx.reply('بازی گروهی توی گروه ساخته می‌شه. برای بازی تک‌نفره توی همین پیوی /solo بزن 🎲');
     if (store.getGame(ctx.chat.id)) return ctx.reply('یه بازی همین الان توی این گروه هست. با /endgame تمومش کن یا /resume ادامه‌ش بده.');
-    const progress = store.getCampaignProgress(ctx.chat.id);
+    const progress = progressOf(ctx.chat.id);
     await ctx.reply(
       '🎲 بازی جدید D&D\nحالت DM رو انتخاب کنید:' +
-      (progress ? `\n\n💾 پیشرفت ذخیره‌شده‌ی کمپین دارید (صحنه: ${progress.sceneId}) — با حالت ربات-DM از همونجا ادامه می‌دیم.` : ''),
+      (progress ? `\n\n💾 پیشرفت ذخیره‌شده دارید: کمپین «${getCampaign(progress.campaignId).title}» (صحنه: ${progress.sceneId}) — اگه همون کمپین رو انتخاب کنید از همونجا ادامه می‌دیم.` : ''),
       Markup.inlineKeyboard([
-        [Markup.button.callback('🤖 ربات DM باشه (کمپین آماده)', 'mode:bot')],
+        [Markup.button.callback('🤖 ربات DM باشه (انتخاب کمپین)', 'mode:bot')],
         [Markup.button.callback('🎭 من DM می‌شم، ربات دستیارم باشه', 'mode:human')],
       ]));
   });
 
-  bot.action(/^mode:(bot|human)$/, async (ctx) => {
+  bot.action('mode:bot', async (ctx) => {
     if (store.getGame(ctx.chat.id)) return ctx.answerCbQuery('بازی از قبل هست.');
-    const dmMode = ctx.match[1];
+    await ctx.answerCbQuery();
+    const list = campaignList().map((c) => `${c.emoji} **${c.title}** (${c.length})${c.adult ? ' 🔞' : ''}\n${c.desc}`).join('\n\n');
+    await ctx.editMessageText(`🤖 ربات DM می‌شه. کمپین رو انتخاب کنید:\n\n${list}`,
+      { parse_mode: 'Markdown', ...Markup.inlineKeyboard(campaignButtons('campaign')) }).catch(() => {});
+  });
+
+  bot.action(/^campaign:(\w+)$/, async (ctx) => {
+    if (store.getGame(ctx.chat.id)) return ctx.answerCbQuery('بازی از قبل هست.');
+    const campaignId = ctx.match[1];
+    const progress = progressOf(ctx.chat.id);
+    const resume = progress && progress.campaignId === campaignId;
+    const game = createGame({
+      chatId: ctx.chat.id, hostId: ctx.from.id, dmMode: 'bot', campaignId,
+      seed: resume && progress.seed ? progress.seed : undefined,
+    });
+    store.setGame(game);
+    await ctx.answerCbQuery();
+    await ctx.editMessageText(lobbyText(game), { parse_mode: 'Markdown', ...lobbyKeyboard() }).catch(() => {});
+  });
+
+  // ---------- solo mode (private chat) ----------
+  bot.command('solo', async (ctx) => {
+    if (isGroup(ctx)) return ctx.reply('حالت تک‌نفره توی پیوی رباته. اونجا /solo بزن 🎲');
+    if (!store.getCharacter(ctx.from.id)) return ctx.reply('اول با /character کاراکترت رو بساز، بعد /solo بزن.');
+    const existing = store.getGame(ctx.chat.id);
+    if (existing) {
+      if (existing.combat) return ctx.reply(combatStatus(existing.combat), { parse_mode: 'Markdown' });
+      if (existing.vote) { await sendVoteMessage(ctx.chat.id, existing); return; }
+      if (existing.sceneId) return showScene(ctx.chat.id, existing, existing.sceneId);
+      return ctx.reply('یه بازی تک‌نفره در جریانه. با /endgame تمومش کن.');
+    }
+    const progress = progressOf(ctx.chat.id);
+    const list = campaignList().map((c) => `${c.emoji} **${c.title}** (${c.length})${c.adult ? ' 🔞' : ''}\n${c.desc}`).join('\n\n');
+    await ctx.reply(
+      `🎲 **حالت تک‌نفره** — ربات DM می‌شه و همراه‌های هوش مصنوعی کنارت می‌جنگن.\n\n${list}` +
+      (progress ? `\n\n💾 پیشرفت ذخیره‌شده: «${getCampaign(progress.campaignId).title}» — همون رو انتخاب کنی ادامه می‌دیم.` : '') +
+      '\n\nکمپین رو انتخاب کن:',
+      { parse_mode: 'Markdown', ...Markup.inlineKeyboard(campaignButtons('solocampaign')) });
+  });
+
+  bot.action(/^solocampaign:(\w+)$/, async (ctx) => {
+    if (isGroup(ctx)) return ctx.answerCbQuery('تک‌نفره توی پیوی رباته.');
+    if (store.getGame(ctx.chat.id)) return ctx.answerCbQuery('بازی از قبل هست.');
+    await ctx.answerCbQuery();
+    await ctx.editMessageText('🧑‍🤝‍🧑 چند همراه هوش مصنوعی کنارت باشن؟ (برای تعادل کامبت ۲ تا پیشنهاد می‌شه)',
+      Markup.inlineKeyboard([
+        [Markup.button.callback('⚔️ دو همراه', `solostart:${ctx.match[1]}:2`)],
+        [Markup.button.callback('🗡 یک همراه', `solostart:${ctx.match[1]}:1`)],
+        [Markup.button.callback('🐺 تنهای تنها', `solostart:${ctx.match[1]}:0`)],
+      ])).catch(() => {});
+  });
+
+  bot.action(/^solostart:(\w+):(\d)$/, async (ctx) => {
+    if (isGroup(ctx)) return ctx.answerCbQuery('تک‌نفره توی پیوی رباته.');
+    if (store.getGame(ctx.chat.id)) return ctx.answerCbQuery('بازی از قبل هست.');
+    const character = store.getCharacter(ctx.from.id);
+    if (!character) return ctx.answerCbQuery('اول /character بساز.', { show_alert: true });
+    const campaignId = ctx.match[1];
+    const companionCount = Number(ctx.match[2]);
+    const progress = progressOf(ctx.chat.id);
+    const resume = progress && progress.campaignId === campaignId;
+    const game = createGame({
+      chatId: ctx.chat.id, hostId: ctx.from.id, dmMode: 'bot', campaignId, solo: true,
+      seed: resume && progress.seed ? progress.seed : undefined,
+      companions: makeCompanions(companionCount, character.level),
+    });
+    game.players = [ctx.from.id];
+    game.phase = 'playing';
+    store.data.stats.gamesPlayed += 1;
+    store.setGame(game);
+    await ctx.answerCbQuery('ماجرا شروع شد! 🎲');
+    const compText = game.companions.length
+      ? `\n🧑‍🤝‍🧑 همراه‌هات:\n${game.companions.map((c) => `• **${esc(c.name)}** (${CLASSES[c.cls].fa}) — «${c.quip}»`).join('\n')}`
+      : '\n🐺 تنهایی می‌ری؛ شجاعانه‌ست، ولی سخت‌تره.';
+    await ctx.editMessageText(
+      `🎲 **${getCampaign(campaignId).title}** — حالت تک‌نفره${compText}`,
+      { parse_mode: 'Markdown' }).catch(() => {});
+    await sendSheetPrivate(ctx.from.id, character);
+    const campaign = getCampaign(campaignId);
+    const resumeId = resume && sceneById(game, progress.sceneId) && !sceneById(game, progress.sceneId).end
+      ? progress.sceneId : campaign.scenes[0].id;
+    if (resumeId !== campaign.scenes[0].id) {
+      await bot.telegram.sendMessage(ctx.chat.id, '💾 کمپین ذخیره‌شده از همونجا ادامه پیدا می‌کنه…');
+    }
+    await showScene(ctx.chat.id, game, resumeId);
+  });
+
+  bot.action(/^mode:human$/, async (ctx) => {
+    if (store.getGame(ctx.chat.id)) return ctx.answerCbQuery('بازی از قبل هست.');
+    const dmMode = 'human';
     const game = createGame({ chatId: ctx.chat.id, hostId: ctx.from.id, dmMode, dmId: ctx.from.id });
     store.setGame(game);
     await ctx.answerCbQuery();
@@ -345,7 +455,7 @@ export function createBot({ token, ownerId, store, agent }) {
     });
     return [
       '🎲 **لابی D&D**',
-      game.dmMode === 'bot' ? `🤖 DM: ربات — کمپین «${CAMPAIGN.title}»` : '🎭 DM: انسان (روایت با DM، مدیریت با ربات)',
+      game.dmMode === 'bot' ? `🤖 DM: ربات — کمپین «${getCampaign(game.campaignId).title}»${getCampaign(game.campaignId).adult ? ' 🔞' : ''}` : '🎭 DM: انسان (روایت با DM، مدیریت با ربات)',
       '', names.length ? names.join('\n') : 'هنوز کسی جوین نشده…', '',
       'هر بازیکن اول توی پیوی ربات /character بسازه، بعد اینجا جوین بشه.',
     ].join('\n');
@@ -386,10 +496,12 @@ export function createBot({ token, ownerId, store, agent }) {
     await ctx.answerCbQuery('بازی شروع شد! 🎲');
     for (const id of game.players) await sendSheetPrivate(id, store.getCharacter(id));
     if (game.dmMode === 'bot') {
-      const progress = store.getCampaignProgress(ctx.chat.id);
-      const resumeId = progress && sceneById(progress.sceneId) && !sceneById(progress.sceneId).end
-        ? progress.sceneId : CAMPAIGN.scenes[0].id;
-      if (resumeId !== CAMPAIGN.scenes[0].id) {
+      const progress = progressOf(ctx.chat.id);
+      const campaign = getCampaign(game.campaignId);
+      const resumeId = progress && progress.campaignId === game.campaignId
+        && sceneById(game, progress.sceneId) && !sceneById(game, progress.sceneId).end
+        ? progress.sceneId : campaign.scenes[0].id;
+      if (resumeId !== campaign.scenes[0].id) {
         await bot.telegram.sendMessage(ctx.chat.id, '💾 کمپین ذخیره‌شده از همونجا ادامه پیدا می‌کنه…');
       }
       await showScene(ctx.chat.id, game, resumeId);
@@ -406,7 +518,10 @@ export function createBot({ token, ownerId, store, agent }) {
       const c = store.getCharacter(id);
       return c ? `🧙 ${esc(c.name)} — ${RACES[c.race].fa} ${CLASSES[c.cls].fa} سطح ${c.level} | ❤️ ${c.hp}/${c.maxHp} | 🛡 ${c.ac}` : `👤 ${id}`;
     });
-    return ctx.reply(`👥 **پارتی** (${game.dmMode === 'bot' ? 'DM: ربات' : 'DM: انسان'})\n${lines.join('\n') || 'خالی'}`, { parse_mode: 'Markdown' });
+    for (const c of game.companions || []) {
+      lines.push(`🤖 ${esc(c.name)} — ${RACES[c.race].fa} ${CLASSES[c.cls].fa} سطح ${c.level} | ❤️ ${c.hp}/${c.maxHp} | 🛡 ${c.ac} (همراه)`);
+    }
+    return ctx.reply(`👥 **پارتی** (${game.dmMode === 'bot' ? 'DM: ربات' : 'DM: انسان'}${game.solo ? '، تک‌نفره' : ''})\n${lines.join('\n') || 'خالی'}`, { parse_mode: 'Markdown' });
   });
 
   bot.command('resume', async (ctx) => {
@@ -414,8 +529,8 @@ export function createBot({ token, ownerId, store, agent }) {
     if (game?.combat) return ctx.reply(combatStatus(game.combat), { parse_mode: 'Markdown' });
     if (game?.vote) { await sendVoteMessage(ctx.chat.id, game); return; }
     if (game && game.dmMode === 'bot' && game.sceneId) return showScene(ctx.chat.id, game, game.sceneId);
-    const progress = store.getCampaignProgress(ctx.chat.id);
-    if (progress) return ctx.reply(`💾 پیشرفت کمپین ذخیره‌ست (صحنه: ${progress.sceneId}). با /newgame و حالت ربات-DM ادامه‌ش بدید.`);
+    const progress = progressOf(ctx.chat.id);
+    if (progress) return ctx.reply(`💾 پیشرفت کمپین «${getCampaign(progress.campaignId).title}» ذخیره‌ست (صحنه: ${progress.sceneId}). ${isGroup(ctx) ? 'با /newgame و انتخاب همون کمپین' : 'با /solo و انتخاب همون کمپین'} ادامه‌ش بده.`);
     return ctx.reply('چیزی برای ادامه دادن نیست. با /newgame شروع کنید.');
   });
 
@@ -445,25 +560,97 @@ export function createBot({ token, ownerId, store, agent }) {
   });
 
   // ---------- bot-DM campaign ----------
-  async function showScene(chatId, game, sceneId) {
-    const scene = sceneById(sceneId);
+  const partyLevel = (game) => {
+    const levels = game.players.map((id) => store.getCharacter(id)?.level || 1);
+    return Math.max(1, Math.round(levels.reduce((a, b) => a + b, 0) / Math.max(1, levels.length)));
+  };
+  const partySize = (game) => game.players.length + (game.companions?.length || 0);
+
+  // Random event between scenes: wandering monsters, traps, treasure,
+  // NPCs, omens. Seeded per run, so replays differ but a run is consistent.
+  async function maybeRandomEvent(chatId, game, nextSceneId) {
+    const next = sceneById(game, nextSceneId);
+    if (!next || next.end) return false;
+    game.randomCounter = (game.randomCounter || 0) + 1;
+    const rng = runRng(game);
+    const event = rollRandomEvent({ partyLevel: partyLevel(game), partySize: partySize(game), rng });
+    store.setGame(game);
+    if (!event) return false;
+    if (event.type === 'combat') {
+      await bot.telegram.sendMessage(chatId, event.text, { parse_mode: 'Markdown' });
+      await beginCombat(chatId, game, event.monsters, { after: nextSceneId, randomEvent: true });
+      return true;
+    }
+    await bot.telegram.sendMessage(chatId, event.text, { parse_mode: 'Markdown' });
+    if (event.type === 'trap') {
+      const skillAbility = event.skill;
+      let best = null;
+      for (const c of partyCharacters(game)) {
+        if (c.hp > 0 && (!best || c.abilities[skillAbility] > best.abilities[skillAbility])) best = c;
+      }
+      if (best) {
+        const mod = abilityMod(best.abilities[skillAbility]);
+        const result = roll(`1d20${mod >= 0 ? '+' : ''}${mod}`, { rng });
+        if (result.total >= event.dc) {
+          await bot.telegram.sendMessage(chatId,
+            `✅ ${esc(best.name)} تله را دید و پارتی سالم رد شد! ${formatRoll(result)} (DC ${event.dc})`,
+            { parse_mode: 'Markdown' });
+        } else {
+          const damage = roll(event.damage, { rng }).total;
+          best.hp = Math.max(1, best.hp - damage);
+          if (event.condition) { best.conditions = { ...(best.conditions || {}), [event.condition]: 2 }; }
+          if (!best.isCompanion) store.setCharacter(best);
+          await bot.telegram.sendMessage(chatId,
+            `❌ ${esc(best.name)} توی تله افتاد: ${damage} دمیج! ${formatRoll(result)} (DC ${event.dc}) ❤️ ${best.hp}/${best.maxHp}`,
+            { parse_mode: 'Markdown' });
+        }
+      }
+    } else if (event.type === 'treasure') {
+      await giveLoot(chatId, game, null, event.loot);
+    } else if (event.type === 'npc' || event.type === 'omen') {
+      const lines = [];
+      for (const c of partyCharacters(game)) {
+        if (event.heal && c.hp > 0) c.hp = Math.min(c.maxHp, c.hp + event.heal);
+        if (event.gold && !c.isCompanion) c.gold += event.gold;
+        if (event.potion && !c.isCompanion) { ensureInventory(c); c.items.potion_healing = (c.items.potion_healing || 0) + 1; }
+        if (!c.isCompanion) store.setCharacter(c);
+        lines.push(`🧙 ${esc(c.name)}: ❤️ ${c.hp}/${c.maxHp}`);
+      }
+      if (event.heal || event.gold || event.potion) {
+        await bot.telegram.sendMessage(chatId,
+          `${event.heal ? `💚 پارتی ${event.heal} HP جون گرفت. ` : ''}${event.gold ? `🪙 هر نفر ${event.gold} طلا گرفت. ` : ''}${event.potion ? '🧪 یک معجون درمان هم رسید.' : ''}\n${lines.join('\n')}`,
+          { parse_mode: 'Markdown' });
+      }
+    }
+    store.setGame(game);
+    return false;
+  }
+
+  function partyCharacters(game) {
+    const chars = game.players.map((id) => store.getCharacter(id)).filter(Boolean);
+    return [...chars, ...(game.companions || [])];
+  }
+
+  async function showScene(chatId, game, sceneId, { transition = false } = {}) {
+    if (transition && await maybeRandomEvent(chatId, game, sceneId)) return;
+    const scene = sceneById(game, sceneId);
     if (!scene) return;
     game.sceneId = sceneId;
     game.phase = 'playing';
     game.vote = null;
     store.setGame(game);
-    store.setCampaignProgress(chatId, scene.end ? null : { sceneId, savedAt: Date.now() });
+    store.setCampaignProgress(chatId, scene.end ? null
+      : { campaignId: game.campaignId, sceneId, seed: game.seed, solo: Boolean(game.solo), savedAt: Date.now() });
     await bot.telegram.sendMessage(chatId, scene.text, { parse_mode: 'Markdown' });
     if (scene.rest) {
       const lines = [];
-      for (const id of game.players) {
-        const c = store.getCharacter(id);
-        if (!c) continue;
+      for (const c of partyCharacters(game)) {
         ensureSpellState(c);
         if (scene.rest === 'long') longRest(c); else shortRest(c);
-        store.setCharacter(c);
+        if (!c.isCompanion) store.setCharacter(c);
         lines.push(`🧙 ${esc(c.name)}: ❤️ ${c.hp}/${c.maxHp}`);
       }
+      store.setGame(game);
       await bot.telegram.sendMessage(chatId,
         `${scene.rest === 'long' ? '🌙 استراحت طولانی' : '☕ استراحت کوتاه'} — پارتی جون گرفت:\n${lines.join('\n')}`,
         { parse_mode: 'Markdown' });
@@ -476,11 +663,13 @@ export function createBot({ token, ownerId, store, agent }) {
       return bot.telegram.sendMessage(chatId, '🏆 کمپین تموم شد! با /newgame یه ماجرای تازه شروع کنید.');
     }
     if (scene.choices?.length) {
-      startVote(game, 'پارتی چی کار کنه؟', scene.choices.map((c) => ({ id: c.id, fa: c.fa })), { type: 'scene', sceneId });
+      const ordered = shuffle(scene.choices, runRng(game));
+      startVote(game, game.solo ? 'چی کار می‌کنی؟' : 'پارتی چی کار کنه؟',
+        ordered.map((c) => ({ id: c.id, fa: c.fa })), { type: 'scene', sceneId });
       store.setGame(game);
       await sendVoteMessage(chatId, game);
     } else if (scene.next) {
-      await showScene(chatId, game, scene.next);
+      await showScene(chatId, game, scene.next, { transition: true });
     }
   }
 
@@ -511,34 +700,34 @@ export function createBot({ token, ownerId, store, agent }) {
   });
 
   async function resolveSceneChoice(chatId, game, sceneId, choiceId) {
-    const scene = sceneById(sceneId);
+    const scene = sceneById(game, sceneId);
     const choice = scene?.choices?.find((c) => c.id === choiceId);
     if (!choice) return;
-    if (!choice.skill) return showScene(chatId, game, choice.next || choice.success);
+    if (!choice.skill) return showScene(chatId, game, choice.next || choice.success, { transition: true });
     const skill = SKILLS[choice.skill];
     let best = null;
-    for (const id of game.players) {
-      const c = store.getCharacter(id);
-      if (c && c.hp > 0 && (!best || c.abilities[skill.ability] > best.abilities[skill.ability])) best = c;
+    for (const c of partyCharacters(game)) {
+      if (c.hp > 0 && (!best || c.abilities[skill.ability] > best.abilities[skill.ability])) best = c;
     }
     if (!best) best = store.getCharacter(game.players[0]);
+    const dc = jitterDc(choice.dc, game.seed, sceneId, choiceId);
     const mod = abilityMod(best.abilities[skill.ability]);
     const result = roll(`1d20${mod >= 0 ? '+' : ''}${mod}`);
-    const success = result.total >= choice.dc;
+    const success = result.total >= dc;
     await bot.telegram.sendMessage(chatId,
-      `${success ? '✅' : '❌'} چک ${skill.fa} (DC ${choice.dc}) — ${esc(best.name)} ${formatRoll(result)}`,
+      `${success ? '✅' : '❌'} چک ${skill.fa} (DC ${dc}) — ${esc(best.name)} ${formatRoll(result)}`,
       { parse_mode: 'Markdown' });
-    await showScene(chatId, game, success ? choice.success : choice.fail);
+    await showScene(chatId, game, success ? choice.success : choice.fail, { transition: true });
   }
 
-  async function giveLoot(chatId, game, itemFa = null) {
-    const item = itemFa ? { fa: itemFa } : LOOT_TABLE[Math.floor(Math.random() * LOOT_TABLE.length)];
+  async function giveLoot(chatId, game, itemFa = null, preRolled = null) {
+    const item = itemFa ? { fa: itemFa } : (preRolled || randomLoot(runRng(game), partyLevel(game)));
     const each = Math.max(1, Math.floor((item.value || 0) / Math.max(1, game.players.length)));
     for (const id of game.players) {
       const c = store.getCharacter(id);
       if (!c) continue;
       ensureInventory(c);
-      if (/معجون درمان/.test(item.fa)) c.items.potion_healing = (c.items.potion_healing || 0) + 1;
+      if (/معجون درمان/.test(item.fa) || item.extraPotion) c.items.potion_healing = (c.items.potion_healing || 0) + 1;
       else if (itemFa || item.value >= 50) c.inventory.push(item.fa);
       c.gold += each;
       store.setCharacter(c);
@@ -552,9 +741,10 @@ export function createBot({ token, ownerId, store, agent }) {
   }
 
   async function beginCombat(chatId, game, monsterKeys, context = {}) {
-    const characters = game.players.map((id) => store.getCharacter(id)).filter(Boolean);
+    scaleCompanions(game.companions || [], partyLevel(game));
+    const characters = partyCharacters(game);
     for (const c of characters) { ensureSpellState(c); ensureInventory(c); if (c.hp <= 0) c.hp = 1; }
-    game.combat = startCombat(characters, monsterKeys);
+    game.combat = startCombat(characters, monsterKeys, runRng(game));
     game.combatContext = context;
     game.phase = 'combat';
     // First turn may not be combatants[0] if they somehow can't act; advance handles it.
@@ -565,6 +755,11 @@ export function createBot({ token, ownerId, store, agent }) {
 
   function syncCombat(game) {
     for (const cb of game.combat.combatants.filter((x) => x.kind === 'player')) {
+      if (cb.isCompanion) {
+        const comp = (game.companions || []).find((c) => c.userId === cb.userId);
+        if (comp) { comp.hp = Math.max(0, cb.hp); comp.conditions = { ...(cb.conditions || {}) }; }
+        continue;
+      }
       const character = store.getCharacter(cb.userId);
       if (character) {
         character.hp = Math.max(0, cb.hp);
@@ -609,6 +804,33 @@ export function createBot({ token, ownerId, store, agent }) {
       const target = targets[Math.floor(Math.random() * targets.length)];
       const res = resolveAttack(monsterAttacker(turn), target);
       await bot.telegram.sendMessage(chatId, attackText(turn.name, target.name, res), { parse_mode: 'Markdown' });
+      return endTurn(chatId, game);
+    }
+
+    // Companion turn: auto-act (heal hurt ally or attack weakest monster).
+    if (turn.isCompanion) {
+      const comp = (game.companions || []).find((c) => c.userId === turn.userId);
+      if (isDown(turn)) {
+        const res = deathSave(turn);
+        await bot.telegram.sendMessage(chatId, deathSaveText(turn, res), { parse_mode: 'Markdown' });
+        return endTurn(chatId, game);
+      }
+      const action = chooseCompanionAction(game.combat, turn, runRng(game));
+      if (action.action === 'heal') {
+        const target = game.combat.combatants.find((c) => c.kind === 'player' && c.userId === action.targetId);
+        const healed = healCombatant(target, action.amount);
+        await bot.telegram.sendMessage(chatId,
+          `💚 **${esc(turn.name)}** (همراه) ${esc(target.name)} را درمان کرد: +${healed} HP (❤️ ${target.hp}/${target.maxHp})`,
+          { parse_mode: 'Markdown' });
+      } else if (action.action === 'attack' && comp) {
+        const target = game.combat.combatants.find((c) => c.id === action.targetId && c.hp > 0);
+        if (target) {
+          const res = resolveAttack(playerAttacker(comp), target, runRng(game));
+          await bot.telegram.sendMessage(chatId, attackText(turn.name, target.name, res), { parse_mode: 'Markdown' });
+        }
+      } else {
+        await bot.telegram.sendMessage(chatId, `🤖 ${esc(turn.name)} کاری نکرد.`);
+      }
       return endTurn(chatId, game);
     }
 
@@ -808,9 +1030,15 @@ export function createBot({ token, ownerId, store, agent }) {
       }
       await bot.telegram.sendMessage(chatId, '💀 پارتی شکست خورد… ولی با ۱ HP به هوش میان. داستان ادامه داره!');
     }
+    for (const comp of game.companions || []) {
+      if (comp.hp <= 0) comp.hp = 1;
+      comp.conditions = {};
+    }
     game.combat = null; game.combatContext = null; game.phase = 'playing';
     store.setGame(game); store.save();
-    if (game.dmMode === 'bot' && context.after) await showScene(chatId, game, context.after);
+    if (game.dmMode === 'bot' && context.after) {
+      await showScene(chatId, game, context.after, { transition: !context.randomEvent });
+    }
     else if (game.dmMode === 'human') await bot.telegram.sendMessage(chatId, '🎭 DM، ادامه‌ی روایت با توئه.');
   }
 

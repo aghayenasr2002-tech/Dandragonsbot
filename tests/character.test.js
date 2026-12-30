@@ -27,7 +27,7 @@ test('createCharacter applies racial bonuses and class HP', () => {
 
 test('createCharacter rejects bad race/class/name', () => {
   assert.throws(() => createCharacter({ userId: 1, name: 'x', race: 'orc', cls: 'wizard' }));
-  assert.throws(() => createCharacter({ userId: 1, name: 'x', race: 'elf', cls: 'bard' }));
+  assert.throws(() => createCharacter({ userId: 1, name: 'x', race: 'elf', cls: 'necromancer' }));
   assert.throws(() => createCharacter({ userId: 1, name: '  ', race: 'elf', cls: 'wizard' }));
 });
 
